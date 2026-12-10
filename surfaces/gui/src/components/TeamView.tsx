@@ -1063,7 +1063,7 @@ function TaskDetailPane({
         <ItemDetail
           hideTitle
           detail={detail}
-          onOpenWorker={
+          onWorxRelay={
             workers.some((w) => w.actor === detail.assignee)
               ? (actor) => {
                   const w = workers.find((w) => w.actor === actor);

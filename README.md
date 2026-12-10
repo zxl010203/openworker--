@@ -1,11 +1,11 @@
 <div align="center">
 
-# OpenWorker 中转站增强版
+# WorxRelay
 
-**基于 [andrewyng/openworker](https://github.com/andrewyng/openworker) 的中转站适配分支**
+**基于开源项目 WorxRelay 二次开发的独立发行版** · 中文名可称「中继工坊」
 针对国内 OpenAI 兼容中转（new-api / one-api 系）做了关键修复与体验增强
 
-![version](https://img.shields.io/badge/version-0.3.4--fix-blue)
+![version](https://img.shields.io/badge/version-0.3.4--relay.1-blue)
 ![upstream](https://img.shields.io/badge/upstream-v0.3.4-7aa2f7)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![python](https://img.shields.io/badge/python-3.10%2B-3776ab)
@@ -19,13 +19,13 @@
 
 ## 📖 项目简介
 
-[OpenWorker](https://github.com/andrewyng/openworker) 是一款优秀的开源 AI 桌面助手（MIT 协议），
+[WorxRelay](https://github.com/andrewyng/openworker) 是一款优秀的开源 AI 桌面助手（MIT 协议），
 本分支在其 v0.3.4 基础上，修复了**通过 OpenAI 兼容中转站使用时的实际痛点**：
 
 - 图片发出去模型却说"看不到"——其实是程序没把图发出去（见下文 Bug #1）
 - 中转站模型能力无法被识别，被保守降级
 
-> 本分支只做增量修复与增强，不改上游架构。欢迎 PR。
+> WorxRelay 基于开源项目 [OpenWorker](https://github.com/andrewyng/openworker)（MIT）二次开发，上游版权归原项目所有，本发行版的增量修改同样以 MIT 开源。欢迎 PR。
 
 ## ✨ 功能亮点
 
@@ -56,7 +56,7 @@
 
 ## 📦 安装
 
-1. 下载 `OpenWorker_0.3.4_x64-setup.exe`（Releases 或自行构建）
+1. 下载 `WorxRelay_0.3.4_x64-setup.exe`（Releases 或自行构建）
 2. 安装时 SmartScreen 会警告（未签名），点"更多信息 → 仍要运行"
 3. 打开应用 → **Settings → Models & Keys** 添加你的中转站
 
@@ -132,5 +132,5 @@ cd packaging; ./build_windows.ps1
 
 ## 📄 许可证
 
-本项目遵循上游 [MIT License](LICENSE)。感谢 [andrewyng/openworker](https://github.com/andrewyng/openworker)
-及 aisuite 社区的全部工作，本分支所有增量修改同样以 MIT 开源。
+本项目遵循 [MIT License](LICENSE)。WorxRelay 基于开源项目 OpenWorker（[andrewyng/openworker](https://github.com/andrewyng/openworker)，MIT）
+二次开发，感谢上游作者与 aisuite 社区的全部工作；本发行版的所有增量修改同样以 MIT 开源。

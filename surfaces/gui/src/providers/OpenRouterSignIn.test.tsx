@@ -127,7 +127,7 @@ it("restores manual code entry when reopening an active manual login", async () 
   vi.mocked(openRouterAuth).mockResolvedValue({
     ...pending,
     authorize_url:
-      "https://openrouter.ai/auth?code_challenge=test&key_label=OpenWorker",
+      "https://openrouter.ai/auth?code_challenge=test&key_label=WorxRelay",
   });
   render(<OpenRouterSignIn tp="test" onChanged={vi.fn(async () => {})} />);
   await screen.findByRole("status");

@@ -1915,7 +1915,7 @@ export function App() {
         {overlay && (
           <div className="titlebar-drag" data-tauri-drag-region>
             <span className="titlebar-brand brand-wordmark">
-              <Icon name="logo" size={13} className="mark" /> OpenWorker<span className="beta-tag">beta</span>
+              <Icon name="logo" size={13} className="mark" /> WorxRelay<span className="beta-tag">beta</span>
             </span>
           </div>
         )}
@@ -1924,7 +1924,7 @@ export function App() {
             <span /><span /><span />
           </div>
         )}
-        {/* The real OpenWorker mark (6-point star, same as the app/tray icon) — the old
+        {/* The real WorxRelay mark (6-point star, same as the app/tray icon) — the old
             ✦ text glyph was a 4-point sparkle that read as another product's logo. */}
         <div className="boot-mark">
           <Icon name="logo" size={38} />
@@ -2613,12 +2613,12 @@ export function App() {
             teamMembers={teamMembers}
             teamSummary={teamSummary?.lead_session === sessionId ? teamSummary : null}
             teamMachine={curSession?.machine_name}
-            onOpenWorkers={(filter) => { setBoardDetailId(null); setTeamWorkerId(null); setTeamWorkerFilter(filter); setBoardRailKey(k => k + 1); setTeamViewOpen(true); setRailHidden(false); }}
+            onWorxRelays={(filter) => { setBoardDetailId(null); setTeamWorkerId(null); setTeamWorkerFilter(filter); setBoardRailKey(k => k + 1); setTeamViewOpen(true); setRailHidden(false); }}
             teamChatEnabled={!!curSession?.team?.chat_enabled}
             teamChatUnread={curSession?.team?.chat_unread || 0}
             teamUsage={teamMembers.length ? teamUsage(usage, teamMembers) : undefined}
             onOpenTeamChat={() => setChatTeam(curSession?.team?.team_id || "")}
-            onOpenWorker={(w) => { setBoardDetailId(null); setTeamWorkerId(w.session_id); setTeamWorkerFilter(null); setBoardRailKey(k => k + 1); setTeamViewOpen(true); setRailHidden(false); }}
+            onWorxRelay={(w) => { setBoardDetailId(null); setTeamWorkerId(w.session_id); setTeamWorkerFilter(null); setBoardRailKey(k => k + 1); setTeamViewOpen(true); setRailHidden(false); }}
             openBoardKey={boardRailKey}
           />
 
