@@ -161,6 +161,18 @@ export function RightRail({
     setOpen((prev) => ({ ...prev, board: true }));
   }, [openBoardKey]);
   const [artifacts, setArtifacts] = useState<ArtifactInfo[]>([]);
+  // Surface "open/reveal" failures — a silent reject looked exactly like a dead button
+  // (the file list shows references the agent touched, some of which no longer exist
+  // on disk, and the server answers {ok:false} with no visible feedback).
+  const [revealError, setRevealError] = useState<string | null>(null);
+  const doReveal = (path: string, mode: "reveal" | "open" = "reveal") => {
+    revealArtifact(sessionId, path, mode)
+      .then((r) => {
+        if (r?.ok) setRevealError(null);
+        else setRevealError(r?.error || t("rail.reveal_failed"));
+      })
+      .catch(() => setRevealError(t("rail.reveal_failed")));
+  };
   // UX-037 Files: the session's roots (workspace/scratch/grants) — the entry points of
   // the file explorer.
   const [rootDirs, setRootDirs] = useState<RootInfo[]>([]);
@@ -323,7 +335,7 @@ export function RightRail({
                 {artifacts.length > 0 && (
                   <button
                     className="rail-mini-btn"
-                    onClick={(e) => { e.stopPropagation(); revealArtifact(sessionId, artifacts[0].path, "reveal"); }}
+                    onClick={(e) => { e.stopPropagation(); doReveal(artifacts[0].path, "reveal"); }}
                     title={t("rail.show_folder")}
                   >
                     <Icon name="folder" size={13} />
@@ -333,6 +345,7 @@ export function RightRail({
               </>
             }
           >
+            {revealError && <div className="rail-error">{revealError}</div>}
             {artifacts.length === 0 ? (
               <div className="rail-muted">{t("rail.artifacts_empty")}</div>
             ) : (
@@ -554,6 +567,17 @@ function ArtifactViewer({
 }) {
   const { t } = useTranslation();
   const [reloadKey, setReloadKey] = useState(0);
+  // Same feedback rule as the rail list: open/reveal failures must be visible,
+  // never a silent no-op that reads as a dead button.
+  const [revealError, setRevealError] = useState<string | null>(null);
+  const doOpen = (path: string, mode: "reveal" | "open" = "open") => {
+    revealArtifact(sessionId, path, mode)
+      .then((r) => {
+        if (r?.ok) setRevealError(null);
+        else setRevealError(r?.error || t("rail.reveal_failed"));
+      })
+      .catch(() => setRevealError(t("rail.reveal_failed")));
+  };
   // UX-038: the ambiguous icon cluster collapsed into ONE labeled ⋯ menu; the
   // breadcrumb parent is the back action and ✕ closes. Copy CONTENTS is the
   // primary copy — the path copy (a 2026-07-12 tester fix) lives under it, labeled.
@@ -646,14 +670,14 @@ function ArtifactViewer({
                 <div className="artifact-menu-div" />
                 {isHtml &&
                   item("artifact-open-browser", "panelOpen", t("rail.open_in_browser"), () =>
-                    revealArtifact(sessionId, artifact.path, "open"),
+                    doOpen(artifact.path, "open"),
                   )}
                 {isApp &&
                   item("artifact-open-app", "panelOpen", t("rail.open_in_default"), () =>
-                    revealArtifact(sessionId, artifact.path, "open"),
+                    doOpen(artifact.path, "open"),
                   )}
                 {item("artifact-reveal", "folder", t("rail.reveal_in_finder"), () =>
-                  revealArtifact(sessionId, artifact.path, "reveal"),
+                  doOpen(artifact.path, "reveal"),
                 )}
               </div>
             )}
@@ -670,6 +694,7 @@ function ArtifactViewer({
         </div>
       </div>
       <div className="artifact-preview">
+        {revealError && <div className="rail-error">{revealError}</div>}
         {!content ? (
           <div className="rail-muted">{t("rail.loading")}</div>
         ) : content.error ? (
@@ -714,7 +739,7 @@ function ArtifactViewer({
           <div className="artifact-open-prompt">
             <Icon name="panelOpen" size={28} />
             <p>{t("rail.office_no_preview", { type: /\.pptx?$/i.test(artifact.name) ? "PowerPoint" : "Word" })}</p>
-            <button className="btn sm" onClick={() => revealArtifact(sessionId, artifact.path, "open")}>
+            <button className="btn sm" onClick={() => doOpen(artifact.path, "open")}>
               {t("rail.open_in_default")}
             </button>
           </div>
