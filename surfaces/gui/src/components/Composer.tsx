@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getI18n, useTranslation } from "react-i18next";
 import type { Attachment, SessionUsage } from "../types";
-import { isPdfFile, readFile } from "../attach";
+import { isArchiveFile, isPdfFile, readFile } from "../attach";
 import { ProjectBindMenu } from "./ProjectBindMenu";
 import { getSessionModelSettings, getSettings, inspectPdf, sessionSkills, setSessionModelSettings, type ModelControls, type SessionSkillRow } from "../api";
 import { formatTokens, totalTokens } from "../usage";
@@ -378,6 +378,15 @@ export function Composer(props: Props) {
         );
         continue;
       }
+      // P2 2026-12-10: zip archives ride at their own 30MB cap — the server extracts
+      // them into the session workspace, so an oversized zip is rejected with a notice
+      // instead of vanishing silently.
+      if (isArchiveFile(file) && file.size > 30 * 1024 * 1024) {
+        showAttachNotice(
+          t("composer.zip_too_big", { name: file.name, mb: (file.size / 1024 / 1024).toFixed(1) }),
+        );
+        continue;
+      }
       accepted.push(file);
     }
     const read = (await Promise.all(accepted.map(readFile))).filter(Boolean) as Attachment[];
@@ -716,7 +725,7 @@ export function Composer(props: Props) {
                   {attachItem(
                     "fileCode",
                     t("composer.attach_other"),
-                    () => pickFiles("text/*,.md,.csv,.json,.yaml,.yml,.log,.py,.ts,.tsx,.js,.rs,.go,.toml"),
+                    () => pickFiles("text/*,.md,.csv,.json,.yaml,.yml,.log,.py,.ts,.tsx,.js,.rs,.go,.toml,.zip"),
                   )}
                   {sessionRows && (
                     <>

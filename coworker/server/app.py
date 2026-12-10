@@ -3424,7 +3424,16 @@ def create_app(manager: SessionManager) -> FastAPI:
                         )
                     await _apply_model(model)
                     if text or attachments:
-                        content = build_user_content(text, attachments)
+                        # P2 2026-12-10: zip attachments are extracted into the session's
+                        # workspace (.uploads/) and ride as a file listing the agent reads
+                        # with its file tools — the wire itself never carries the blob.
+                        archive_dir = None
+                        if any(isinstance(a, dict) and a.get("kind") == "archive" for a in attachments):
+                            ws_root = manager.engine_workspace(session_id, workspace=workspace)
+                            if ws_root:
+                                archive_dir = Path(ws_root) / ".uploads"
+                                archive_dir.mkdir(parents=True, exist_ok=True)
+                        content = build_user_content(text, attachments, archive_dir=archive_dir)
                         await claim_turn(content=content, display=display)
                 else:
                     await reject_input(f"Unknown WebSocket message type: {kind}.")
