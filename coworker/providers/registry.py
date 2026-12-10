@@ -21,7 +21,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-from .anthropic_provider import AnthropicProvider
+from .anthropic_provider import DEFAULT_THINKING_BUDGET, AnthropicProvider
 from .base import ProviderClient
 from .bedrock_provider import BedrockProvider
 from .gemini_provider import GeminiProvider
@@ -144,14 +144,17 @@ def _build_codex(profile: dict[str, Any], secrets: Any) -> ProviderClient:
 def _build_anthropic(profile: dict[str, Any], secrets: Any) -> ProviderClient:
     # Key resolution stays in AnthropicProvider/resolve_api_key (explicit → env → SecretStore),
     # deferred to first call so the provider can be built before a key exists.
-    # thinking_budget: hidden profile override — absent/invalid → the default (ON),
-    # explicit 0 → off (see DEFAULT_THINKING_BUDGET).
+    # thinking_budget: a visible profile field (Settings form) — absent/blank/invalid →
+    # the default (ON), explicit 0 → off (see DEFAULT_THINKING_BUDGET).
     from .anthropic_provider import DEFAULT_THINKING_BUDGET
 
     api_key = ((profile or {}).get("api_key") or "").strip() or None
+    raw = str((profile or {}).get("thinking_budget") or "").strip()
     try:
-        thinking_budget = int(str((profile or {}).get("thinking_budget") or "").strip())
+        thinking_budget = int(raw)
     except ValueError:
+        thinking_budget = DEFAULT_THINKING_BUDGET
+    if thinking_budget < 0:
         thinking_budget = DEFAULT_THINKING_BUDGET
     return AnthropicProvider(
         api_key=api_key, secrets=secrets, thinking_budget=thinking_budget
@@ -426,8 +429,17 @@ DESCRIPTORS: list[ProviderDescriptor] = [
                 secret=True,
                 placeholder="sk-ant-…",
             ),
-            # No thinking_budget field (owner call 2026-07-23): extended thinking is
-            # on by default; the profile key stays a hidden override (0 = off).
+            ProviderField(
+                "thinking_budget",
+                "Thinking budget (tokens, 0 = off)",
+                required=False,
+                placeholder=str(DEFAULT_THINKING_BUDGET),
+                help="Extended-thinking token budget for budget-thinking Claude models; "
+                "0 turns thinking off. Blank uses the default. Newer Claude models adapt "
+                "their own thinking and ignore this number.",
+            ),
+            # The profile key stays load-bearing for _build_anthropic above; the field
+            # makes it visible so the owner can tune or disable thinking (P1 2026-12-10).
         ],
         build=_build_anthropic,
         recommended_model="claude-fable-5",

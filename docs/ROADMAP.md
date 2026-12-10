@@ -20,17 +20,21 @@
 - **验收**：为任意怪名模型手动开 vision 后发图，模型收到真实图片；
   关闭后收到占位符；单测覆盖三级合并优先级。
 
-## P1 思考模式增强（补齐 thinking 到兼容推理模型）
+## P1 思考模式增强（已完成 ✅ 2026-12-10）
 
 - **动机**：`model_config.thinking` 目前只对 Ollama 生成 `extra_body.think`，
   对 OpenAI 兼容推理模型（DeepSeek-R1 类）无映射；Anthropic 的
   `thinking_budget` 只是隐藏 profile 项，GUI 不可见。
-- **方案**：
-  1. OpenAI 兼容档位：`thinking=false` 时对推理模型发送 `reasoning_effort: none`
-     并复用既有 400 回退；`thinking=true` 时按用户 `reasoning_effort` 走；
-  2. Anthropic 档位：把 `thinking_budget` 提升为设置对话框可见项（0 = 关）。
-- **验收**：R1 类模型关闭思考后首 token 延迟明显下降；Claude 档位
-  可视化调节 budget；`_effort_record` 在运行记录中如实反映。
+- **落地**：
+  1. OpenAI 兼容档位：`thinking=false` 时对云端推理模型发送
+     `reasoning_effort: none`（复用既有 400 回退；本地 ollama/llama.cpp/vllm
+     保持 `think`/`enable_thinking` 通道不发 effort）；`thinking=true` 时按
+     用户 `reasoning_effort` 走；
+  2. Anthropic 档位：`thinking_budget` 提升为设置表单可见字段
+     （0 = 关，空 = 默认开），`_build_anthropic` 解析加固（负数/非法值回退默认）。
+- **验收**：tests/test_model_config.py、test_providers.py（none 落线 + 拒绝回退
+  + 不拉黑真实档位）、test_anthropic_provider.py 全过；GUI tsc +
+  ProviderSetup 测试通过。
 
 ## P2 中转站体验包
 

@@ -10,7 +10,8 @@ What a saved value does:
   compaction). For a cloud model it only sizes compaction, for models the matrix does not
   list.
 - `max_output_tokens`: the longest reply, sent as `max_tokens`.
-- `thinking`: on or off for models with a thinking switch (Ollama's `think`).
+- `thinking`: on or off for models with a thinking switch (Ollama's `think`; cloud
+  OpenAI-compatible reasoning models get `reasoning_effort: "none"` when off).
 - `reasoning_effort`: the level for models with effort levels.
 - `temperature`, `top_p`: sampling.
 - `compaction_threshold_pct`: when to auto-compact, as a share of the window; overrides
@@ -217,6 +218,15 @@ def model_settings_for(model: str) -> dict[str, Any]:
     if thinking is not None and "reasoning_effort" not in settings:
         # Ollama's native `think` rides the request body; other providers ignore it.
         settings["extra_body"] = {"think": bool(thinking)}
+    if thinking is False:
+        # Cloud reasoning models on the OpenAI-compatible wire: ask the endpoint to
+        # switch thinking off (`reasoning_effort: "none"` rides; an endpoint that
+        # rejects it falls back via the provider's param-fix retry). Local servers
+        # (Ollama, llama.cpp, vLLM) keep the `think`/`enable_thinking` switch above —
+        # their /v1 knows no effort knob and would burn one failed call on the 400.
+        settings.pop("reasoning_effort", None)
+        if model.partition(":")[0] not in ("ollama", "llamacpp", "vllm"):
+            settings["reasoning_effort"] = "none"
     return settings
 
 

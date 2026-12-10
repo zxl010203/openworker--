@@ -65,9 +65,9 @@ LONG_REQUEST_TIMEOUT = 900.0
 
 logger = logging.getLogger(__name__)
 
-# Extended thinking is ON by default (owner call 2026-07-23: no user-facing setting —
-# most users wouldn't know what a budget is; a per-turn composer control is future work).
-# The provider profile's `thinking_budget` remains a hidden override: a number replaces
+# Extended thinking is ON by default (owner call 2026-07-23 — most users wouldn't know
+# what a budget is; a per-turn composer control is future work). The provider profile's
+# `thinking_budget` is a visible Settings field since P1 (2026-12-10): a number replaces
 # the default, 0 disables thinking (where the model allows disabling).
 DEFAULT_THINKING_BUDGET = 8192
 

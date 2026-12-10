@@ -186,6 +186,43 @@ def test_effort_400_from_an_unpinned_model_retries_once_at_none():
     assert out[-1].turn.text == "ok" and len(client.chat.completions.calls) == 4
 
 
+def test_thinking_off_rides_the_wire_as_effort_none_and_survives_rejection():
+    """model_config's thinking=false sends reasoning_effort "none" (P1 2026-12-10): it
+    rides the wire on the OpenAI vocabulary, and an endpoint that rejects the param is
+    handled by the existing drop-and-retry — the turn still completes, and the record
+    says it was rejected. A rejected "none" never blacklists the model's real levels."""
+    client = _FakeClient(_response(content="x"))
+    provider = OpenAIProvider(client=client)
+
+    turn = provider.complete(model="deepseek-r2", messages=[], reasoning_effort="none")
+    assert client.chat.completions.calls[0]["reasoning_effort"] == "none"
+    assert turn.effort == {
+        "requested": "none", "effective": "none",
+        "param": {"reasoning_effort": "none"},
+        "note": "no-thinking request; OpenAI vocabulary assumed",
+    }
+
+    # An endpoint with no effort knob: one dropped param, then the plain retry.
+    rejecting = _FakeClient(_response(content="x"))
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if "reasoning_effort" in kwargs:
+            raise RuntimeError("Error code: 400 - 'unknown parameter: reasoning_effort'")
+        return _response(content="x")
+
+    rejecting.chat.completions.create = create  # type: ignore[method-assign]
+    provider2 = OpenAIProvider(client=rejecting)
+    turn2 = provider2.complete(model="some-relay-model", messages=[], reasoning_effort="none")
+    assert turn2.text == "x" and len(calls) == 2
+    assert "reasoning_effort" in calls[0] and "reasoning_effort" not in calls[1]
+    assert turn2.effort["effective"] is None
+    # the blacklist keeps real levels flowing: a later level request still sends them
+    turn3 = provider2.complete(model="some-relay-model", messages=[], reasoning_effort="high")
+    assert calls[2]["reasoning_effort"] == "high" and turn3.text == "x"
+
+
 def test_max_tokens_rejection_retries_as_max_completion_tokens():
     """Reasoning-routed models 400 on max_tokens (want max_completion_tokens); compat
     servers know only max_tokens — so the swap happens on rejection, never up front.

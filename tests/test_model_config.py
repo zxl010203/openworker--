@@ -105,6 +105,30 @@ def test_provider_settings_come_from_the_user_then_the_recommendation():
     assert model_config.model_settings_for("gpt-5.6-sol") == {"max_tokens": 32000, "reasoning_effort": "high"}
 
 
+def test_thinking_off_asks_cloud_reasoning_models_for_none():
+    """The off switch on a cloud OpenAI-compatible reasoning model becomes
+    `reasoning_effort: "none"` on the wire (the provider's param-fix retry covers
+    endpoints that reject it); local servers keep the native `think` switch and never
+    see the effort knob. An explicit level loses to the off switch."""
+    model_config.set("kimi-k3", {"thinking": False})
+    assert model_config.model_settings_for("kimi-k3") == {
+        "extra_body": {"think": False}, "reasoning_effort": "none",
+    }
+    # An explicitly saved level suppresses the extra_body switch (pre-P1 rule), but the
+    # off switch still wins: the level is overridden to "none".
+    model_config.set("kimi-k3", {"thinking": False, "reasoning_effort": "high"})
+    assert model_config.model_settings_for("kimi-k3") == {"reasoning_effort": "none"}
+    # Thinking on with a saved level: the level rides, no extra_body switch alongside
+    # it (pre-P1 rule — a level and the on/off switch never travel together).
+    model_config.set("kimi-k3", {"thinking": True, "reasoning_effort": "high"})
+    assert model_config.model_settings_for("kimi-k3") == {"reasoning_effort": "high"}
+    # Local servers: exactly the pre-P1 shape — extra_body only, no effort knob.
+    model_config.set("ollama:nemotron-3.5-lightning:30b", {"thinking": False, "temperature": 0.3})
+    assert model_config.model_settings_for("ollama:nemotron-3.5-lightning:30b") == {
+        "max_tokens": 16000, "temperature": 0.3, "top_p": 0.95, "extra_body": {"think": False},
+    }
+
+
 def test_the_thinking_switch_reaches_ollamas_native_call():
     body = {"model": "m", "messages": [], "think": False, "temperature": 0.3, "top_p": 0.9, "max_tokens": 500}
     native = to_native_chat(body, 32768)

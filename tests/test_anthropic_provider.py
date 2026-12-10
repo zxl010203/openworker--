@@ -653,15 +653,24 @@ def test_convert_replays_thinking_blocks_ahead_of_tool_use():
     assert assistant[1]["type"] == "tool_use"
 
 
-def test_thinking_defaults_on_with_hidden_profile_override():
-    """No user-facing setting (owner call 2026-07-23): thinking is ON by default; the
-    profile's thinking_budget stays a hidden override, 0 = off."""
+def test_thinking_defaults_on_with_profile_override():
+    """Thinking is ON by default; the profile's thinking_budget is a visible Settings
+    field (P1 2026-12-10, was a hidden override): a number replaces the default, 0 = off,
+    blank/invalid/negative fall back to the default."""
     from coworker.providers.anthropic_provider import DEFAULT_THINKING_BUDGET
-    from coworker.providers.registry import build_provider_client
+    from coworker.providers.registry import build_provider_client, get_descriptor
 
     assert build_provider_client("anthropic", {}, None).thinking_budget == DEFAULT_THINKING_BUDGET
     assert build_provider_client("anthropic", {"thinking_budget": "2048"}, None).thinking_budget == 2048
     assert build_provider_client("anthropic", {"thinking_budget": "0"}, None).thinking_budget == 0
+    assert build_provider_client("anthropic", {"thinking_budget": ""}, None).thinking_budget == DEFAULT_THINKING_BUDGET
+    assert build_provider_client("anthropic", {"thinking_budget": "junk"}, None).thinking_budget == DEFAULT_THINKING_BUDGET
+    assert build_provider_client("anthropic", {"thinking_budget": "-4"}, None).thinking_budget == DEFAULT_THINKING_BUDGET
+    # The field is declared so the Settings form renders and saves it (manager.set_provider
+    # only persists keys that appear in the descriptor).
+    field = {f.key: f for f in get_descriptor("anthropic").fields}["thinking_budget"]
+    assert not field.required and not field.secret
+    assert "0 = off" in field.label
 
 
 def test_fable_requests_carry_server_side_fallback():
