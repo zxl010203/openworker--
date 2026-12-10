@@ -36,16 +36,23 @@
   + 不拉黑真实档位）、test_anthropic_provider.py 全过；GUI tsc +
   ProviderSetup 测试通过。
 
-## P2 中转站体验包
+## P2 中转站体验包（已完成 ✅ 2026-12-10）
 
 - **动机**：中转站渠道质量参差，需要更聪明的默认行为。
-- **方案**：
-  1. 模型列表定时刷新（/v1/models 缓存 + 手动刷新按钮）；
-  2. 一次性视觉探测：首次选中未知模型时后台发 1×1 px 测试图，
-     按 200/400 写回能力缓存；
-  3. 渠道错误分类：429/402/404 中文提示直出（new-api 错误体翻译表）。
-- **验收**：未知模型 30 秒内自动完成能力判定；中转站报错时用户看到
-  中文可操作提示而非裸 SDK 异常。
+- **落地**：
+  1. 模型列表：`providers/relay_models.py` 拉取渠道自身 `/v1/models`
+     （TTL 5 分钟内存缓存 + 并发去重 + 失败保留旧列表），后台预热并入
+     `_suggested_models`，新路由 `/v1/providers/{name}/relay-models?fresh=`，
+     GUI 模型选择第二步加"刷新渠道模型列表"按钮；
+  2. 一次性视觉探测：`providers/vision_probe.py`——图片被占位符替换时后台发
+     1×1 px 测试图，200 → vision=True，报错点名图片 → vision=False，瞬态错误
+     不记录且 15 分钟退避；判定持久化 `vision_probe_cache.json`，合并序
+     用户覆盖 > 探测判定 > 矩阵 > 启发式；
+  3. 渠道错误分类：`errors.py` 增 new-api 错误体翻译表，402 余额 / 429 限流 /
+     404 无可用渠道 / 401 令牌失效 → 中文可操作提示直出（raw 保留）。
+- **验收**：tests/test_relay_models.py、test_vision_probe.py、
+  test_model_errors.py 全过；引擎/附件/自动标题回归通过；GUI tsc + i18n 键位
+  对齐 + PickModelDialog 测试通过。
 
 ## P2 多渠道与密钥管理
 

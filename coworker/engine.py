@@ -2806,6 +2806,13 @@ class TurnEngine:
         ):
             caps = self.provider.capabilities(self.model)
             if not getattr(caps, "vision", False):
+                # P2 2026-12-10: the turn still degrades to placeholders, but a one-shot
+                # background probe (1×1 px test image through this session's own client)
+                # now settles the question — a relay model the heuristics guessed wrong
+                # about gets real images from the next turn on, verdict persisted.
+                from .providers.vision_probe import maybe_probe
+
+                maybe_probe(self.provider, self.model)
                 placeholder = {
                     "type": "text",
                     "text": "[image attachment — not viewable by this model]",

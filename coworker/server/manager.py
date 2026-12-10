@@ -4149,21 +4149,81 @@ class SessionManager:
         "mistral": ["mistral-large-latest", "mistral-small-latest"],
     }
 
+    def _relay_channel(self, name: str) -> Optional[dict[str, Any]]:
+        """Endpoint + key for live model discovery, or None when the provider doesn't
+        ride an OpenAI-compatible /v1 (no base_url field, OAuth, or Bedrock/Vertex).
+        base_url: the saved profile value over the descriptor's prefilled default."""
+        d = get_descriptor(name)
+        if d is None or d.auth == "oauth":
+            return None
+        keys = {f.key for f in d.fields}
+        if "api_key" not in keys or "base_url" not in keys:
+            return None
+        profile = self.secrets.get(f"provider:{name}") or {}
+        base = next(
+            (f.default for f in d.fields if f.key == "base_url" and f.default), ""
+        )
+        base = (profile.get("base_url") or base or "").strip()
+        if not base:
+            return None
+        import os
+
+        api_key = (profile.get("api_key") or "").strip() or (
+            os.environ.get(d.env_key, "").strip() if d.env_key else ""
+        )
+        return {"base_url": base, "api_key": api_key or None}
+
+    def _kick_relay_refresh(self, name: str) -> None:
+        """Best-effort background refresh so the picker shows channel models without
+        the user ever clicking anything (P2-1); failures stay silent here — the
+        explicit route reports them."""
+        import threading as _threading
+
+        from ..providers import relay_models as _relay
+
+        if _relay.cached_models(name):
+            return  # a list is already showing; TTL expiry handles the rest
+
+        def _run():
+            channel = self._relay_channel(name)
+            if channel:
+                _relay.relay_models(name, channel["base_url"], channel["api_key"])
+
+        _threading.Thread(target=_run, name=f"relay-models-{name}", daemon=True).start()
+
+    def relay_model_list(self, name: str, fresh: bool = False) -> dict[str, Any]:
+        """The channel's live /v1/models list for the GUI's refresh button (P2-1)."""
+        from ..providers import relay_models as _relay
+
+        channel = self._relay_channel(name)
+        if channel is None:
+            return {"ok": False, "error": f"{name} does not serve an OpenAI-compatible /v1/models"}
+        out = _relay.relay_models(name, channel["base_url"], channel["api_key"], fresh=fresh)
+        out["provider"] = name
+        return out
+
     def _suggested_models(self, name: str) -> list[str]:
         """Bare model-name suggestions for the 'add model' form (datalist), per provider.
         Ollama → live `/api/tags` (best-effort); everyone else → the curated matrix,
-        topped up with the compat-vendor extras the matrix doesn't vouch for."""
+        topped up with the compat-vendor extras the matrix doesn't vouch for — plus,
+        for OpenAI-compatible channels, whatever the relay's own /v1/models last
+        reported (P2-1: cached, background-refreshed, never blocking)."""
         if name == "ollama":
             return [m.split(":", 1)[-1] for m in self._ollama_models()]
         if name in ("llamacpp", "vllm"):
             return [m.split(":", 1)[-1] for m in self._local_server_models(name)]
         from ..providers.matrix import models_for_provider
+        from ..providers.relay_models import cached_models
 
-        return list(
+        static = list(
             dict.fromkeys(
                 [*models_for_provider(name), *self.COMPAT_MODELS.get(name, [])]
             )
         )
+        if self._relay_channel(name) is not None:
+            self._kick_relay_refresh(name)
+            return list(dict.fromkeys([*static, *cached_models(name)]))
+        return static
 
     def set_provider(
         self, name: str, fields: Optional[dict[str, Any]]

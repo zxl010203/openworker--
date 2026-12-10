@@ -2357,6 +2357,12 @@ def create_app(manager: SessionManager) -> FastAPI:
     def providers_local_models(name: str) -> dict[str, Any]:
         return manager.local_model_facts(name)
 
+    @app.get("/v1/providers/{name}/relay-models")
+    def providers_relay_models(name: str, fresh: str = "") -> dict[str, Any]:
+        # P2-1: the OpenAI-compatible channel's own /v1/models list (cached, TTL
+        # 5 min; ?fresh=true bypasses the cache for the GUI's refresh button).
+        return manager.relay_model_list(name, fresh=fresh.lower() in ("1", "true", "yes"))
+
     @app.get("/v1/system")
     def system_get() -> dict[str, Any]:
         return manager.system_facts()

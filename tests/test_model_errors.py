@@ -84,3 +84,46 @@ def test_unrelated_errors_pass_through_raw():
         friendly_model_error("gpt-5.6-sol", RuntimeError("connection reset by peer"))
         is None
     )
+
+
+# -- relay-channel (new-api 中转站) errors, P2 2026-12-10 ---------------------------------
+def test_relay_channel_errors_translate_to_chinese():
+    # 402: the relay account is out of balance
+    exc = RuntimeError(
+        "Error code: 402 - {'error': {'message': '当前令牌额度已用尽', "
+        "'type': 'new_api_error'}}"
+    )
+    msg = friendly_model_error("deepseek:deepseek-v4-pro", exc)
+    assert msg and "余额不足" in msg and "deepseek:deepseek-v4-pro" in msg
+
+    # 429: upstream saturation / rate limit
+    exc = RuntimeError(
+        "Error code: 429 - {'error': {'message': '当前分组上游负载已饱和，请稍后再试', "
+        "'type': 'new_api_error'}}"
+    )
+    msg = friendly_model_error("deepseek:deepseek-v4-pro", exc)
+    assert msg and "限流" in msg
+
+    # 404/503: no channel serves this model on the relay
+    exc = RuntimeError(
+        "Error code: 503 - {'error': {'message': '当前分组 default 下对于模型 "
+        "gpt-5.7-sol 无可用渠道', 'type': 'new_api_error'}}"
+    )
+    msg = friendly_model_error("deepseek:gpt-5.7-sol", exc)
+    assert msg and "没有可用渠道" in msg
+
+    # 401: the relay token is invalid / disabled
+    exc = RuntimeError(
+        "Error code: 401 - {'error': {'message': '无效的令牌', 'type': 'new_api_error'}}"
+    )
+    msg = friendly_model_error("deepseek:deepseek-chat", exc)
+    assert msg and "API Key 无效" in msg
+
+    # vendor-native quota errors keep their English copy (relay table checks first,
+    # but an OpenAI body doesn't carry the relay phrasings)
+    exc = RuntimeError(
+        "Error code: 429 - {'error': {'code': 'insufficient_quota', 'message': "
+        "'You exceeded your current quota, please check your plan and billing details.'}}"
+    )
+    msg = friendly_model_error("gpt-5.6-sol", exc)
+    assert msg and "out of quota" in msg

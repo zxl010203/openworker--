@@ -9,6 +9,7 @@ import {
   addModel,
   getLocalModels,
   getModelConfig,
+  getRelayModels,
   removeModel,
   removeModelConfig,
   setModelConfig,
@@ -84,6 +85,36 @@ export function PickModelDialog({
   const [loadFailed, setLoadFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const fixedContext = provider?.name === "llamacpp" || provider?.name === "vllm";
+  // P2-1 (2026-12-10): an OpenAI-compatible channel (descriptor carries a base_url
+  // field) also serves its OWN /v1/models list — offer a manual refresh on step 2.
+  const relayEligible = !!provider && !isLocal && (provider.fields || []).some((f) => f.key === "base_url");
+  const [relayBusy, setRelayBusy] = useState(false);
+  const [relayError, setRelayError] = useState("");
+
+  const cloudRows = (bareNames: string[], p: ProviderInfo): LocalModelRow[] =>
+    bareNames.map((bare) => ({
+      model: fullModelId(p, bare), name: bare, size_bytes: null, tools: true, thinking: null, vision: null, remote: true,
+      parameter_size: null, quantization: null, context_max: null, context: null, context_from: "server", fit: "cloud", recommendation: null,
+    }));
+
+  const refreshRelay = async () => {
+    if (!provider) return;
+    setRelayBusy(true);
+    setRelayError("");
+    try {
+      const r = await getRelayModels(provider.name, true);
+      if (r.ok && r.models.length) {
+        setRows(cloudRows(r.models, provider));
+        setTyped("");
+      } else {
+        setRelayError(r.error || t("pick.relay_empty"));
+      }
+    } catch {
+      setRelayError(t("pick.relay_failed"));
+    } finally {
+      setRelayBusy(false);
+    }
+  };
 
   // Step 2: the models the chosen provider offers. Also read when the dialog opens on
   // step 3 for a local model, since the settings need the model's own facts.
@@ -99,10 +130,7 @@ export function PickModelDialog({
           setRows([]);
         });
     } else {
-      setRows(provider.suggested_models.map((bare) => ({
-        model: fullModelId(provider, bare), name: bare, size_bytes: null, tools: true, thinking: null, vision: null, remote: true,
-        parameter_size: null, quantization: null, context_max: null, context: null, context_from: "server", fit: "cloud", recommendation: null,
-      })));
+      setRows(cloudRows(provider.suggested_models, provider));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, step, reload]);
@@ -322,6 +350,19 @@ export function PickModelDialog({
                     <button className="mt-2 text-meta text-accent" onClick={() => { setModel(fullModelId(provider, typed.trim())); setStep(3); }} data-testid="pick-model-typed">
                       {t("pick.use_typed", { name: typed.trim() })}
                     </button>
+                  )}
+                  {relayEligible && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <button
+                        className="text-meta text-muted hover:text-ink disabled:opacity-40"
+                        onClick={() => void refreshRelay()}
+                        disabled={relayBusy}
+                        data-testid="pick-refresh-models"
+                      >
+                        {relayBusy ? t("manage.loading") : t("pick.refresh_models")}
+                      </button>
+                      {relayError && <span className="text-meta text-warnInk truncate">{relayError}</span>}
+                    </div>
                   )}
                 </div>
               </>

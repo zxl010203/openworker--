@@ -4,8 +4,10 @@ Resolution order (highest wins):
 1. User overrides saved per model in `model_config.json` (`vision` / `tools` / `pdf`
    boolean keys — the Settings dialog writes them; lets a user force the right answer
    for relay-served models whose names defeat every heuristic).
-2. The curated matrix (exact full-id match).
-3. Name heuristics (see `_heuristic_capabilities`).
+2. The one-shot vision probe's verdict (providers/vision_probe.py): what the endpoint
+   itself answered when sent a 1×1 px test image.
+3. The curated matrix (exact full-id match).
+4. Name heuristics (see `_heuristic_capabilities`).
 
 Accepts either bare model names (`gpt-5.5`) or provider-qualified ones
 (`openai:gpt-5.5`). Overrides are looked up under both the id as given and its
@@ -44,6 +46,15 @@ def capabilities_for(model: str) -> ModelCapabilities:
 
     entry = entry_for(model)
     caps = entry.caps if entry is not None else _heuristic_capabilities(model)
+
+    # The one-shot vision probe's verdict (P2 2026-12-10) sits between the user's
+    # explicit override and the guesses: an endpoint that accepted (or rejected) the
+    # test image knows better than any name pattern.
+    from .vision_probe import probe_result
+
+    probed = probe_result(model)
+    if probed is not None:
+        caps = replace(caps, vision=probed)
 
     overrides = _user_overrides(model)
     if overrides:

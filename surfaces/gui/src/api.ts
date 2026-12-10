@@ -2629,6 +2629,21 @@ export async function getLocalModels(
   return res.json();
 }
 
+// P2-1 (2026-12-10): an OpenAI-compatible channel's own /v1/models list — the relay
+// serves more models than the curated suggestions know. `fresh` bypasses the 5-minute
+// cache (the picker's refresh button).
+export async function getRelayModels(
+  provider: string,
+  fresh = false,
+): Promise<{ ok: boolean; provider: string; models: string[]; fetched_at?: number | null; error?: string }> {
+  const res = await fetch(
+    `${httpBase()}/v1/providers/${encodeURIComponent(provider)}/relay-models${fresh ? "?fresh=true" : ""}`,
+    { signal: AbortSignal.timeout(15_000) },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 export async function getProviders(): Promise<ProviderInfo[]> {
   const res = await fetch(`${httpBase()}/v1/providers`);
   const data = await res.json();
