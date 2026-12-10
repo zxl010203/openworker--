@@ -341,6 +341,7 @@
     "open_in_browser": "Open in browser",
     "reveal_in_finder": "Reveal in Finder",
     "reveal_failed": "Couldn't open it: the file may have been moved or deleted, or isn't in this session's folder.",
+    "show_all_artifacts": "Show all {{count}} files…",
     "folder_empty": "This folder is empty.",
     "table_truncated": "Showing first {{max}} of {{total}} rows.",
     "board_chip_blocked_one": "{{count}} blocked",

@@ -165,6 +165,9 @@ export function RightRail({
   // (the file list shows references the agent touched, some of which no longer exist
   // on disk, and the server answers {ok:false} with no visible feedback).
   const [revealError, setRevealError] = useState<string | null>(null);
+  // The rail caps the list at 16 rows for scan speed; a long session's later files were
+  // simply invisible (the count chip said 28, the list stopped at 16). Expand on demand.
+  const [showAllArtifacts, setShowAllArtifacts] = useState(false);
   const doReveal = (path: string, mode: "reveal" | "open" = "reveal") => {
     revealArtifact(sessionId, path, mode)
       .then((r) => {
@@ -203,10 +206,13 @@ export function RightRail({
   }, [active, sessionId, refreshKey, board?.space]);
 
   // Switching conversations closes any open artifact — it belongs to the previous session's
-  // workspace, which the new session can't (and shouldn't) read.
+  // workspace, which the new session can't (and shouldn't) read. The rail's reveal-error
+  // note belongs to the previous session too.
   useEffect(() => {
     setSelected(null);
     setContent(null);
+    setRevealError(null);
+    setShowAllArtifacts(false);
   }, [sessionId]);
 
   useEffect(() => {
@@ -350,7 +356,7 @@ export function RightRail({
               <div className="rail-muted">{t("rail.artifacts_empty")}</div>
             ) : (
               <div className="artifact-list">
-                {artifacts.slice(0, 16).map((a) => (
+                {(showAllArtifacts ? artifacts : artifacts.slice(0, 16)).map((a) => (
                   <button className="artifact-row" key={a.path} onClick={() => setSelected(a)}>
                     <span className="artifact-ico" title={a.kind}>
                       <Icon name={kindIcon(a.kind)} size={17} />
@@ -362,6 +368,11 @@ export function RightRail({
                     <span className="artifact-open">{t("rail.open")}</span>
                   </button>
                 ))}
+                {!showAllArtifacts && artifacts.length > 16 && (
+                  <button className="rail-muted" data-testid="artifacts-show-all" onClick={() => setShowAllArtifacts(true)}>
+                    {t("rail.show_all_artifacts", { count: artifacts.length })}
+                  </button>
+                )}
               </div>
             )}
           </RailSection>

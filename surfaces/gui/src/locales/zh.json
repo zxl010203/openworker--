@@ -337,6 +337,7 @@
     "open_in_browser": "在浏览器中打开",
     "reveal_in_finder": "在访达中显示",
     "reveal_failed": "打开失败：该文件可能已被移动或删除，或不在本会话的文件夹中。",
+    "show_all_artifacts": "显示全部 {{count}} 个文件…",
     "folder_empty": "此文件夹为空。",
     "table_truncated": "显示前 {{max}} 行，共 {{total}} 行。",
     "board_chip_blocked_other": "{{count}} 个受阻",

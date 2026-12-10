@@ -201,6 +201,18 @@ def build_user_content(
                 )
                 added += 1
 
+    # Attachments past the cap were silently dropped before (owner rule: anything that
+    # doesn't make it into the turn must say why in the transcript) — surface them.
+    for a in attachments[MAX_ATTACHMENTS:]:
+        name = str(a.get("name") or "attachment") if isinstance(a, dict) else "attachment"
+        parts.append(
+            {
+                "type": "text",
+                "text": f"[附件未发送: {name}] — 一次最多 {MAX_ATTACHMENTS} 个附件，此附件已跳过",
+            }
+        )
+        added += 1
+
     if added == 0:
         return text  # every attachment was invalid/empty → just the text (possibly "")
     return parts

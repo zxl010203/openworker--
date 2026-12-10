@@ -133,3 +133,21 @@ def test_reviewer_and_text_views_collapse_archives(tmp_path):
     assert "a.py" not in reviewer_text(parts)
     # titles/previews collapse the listing too
     assert "a.py" not in content_to_text(parts)
+
+
+def test_attachments_past_cap_say_why():
+    # 9 text attachments — the 9th rides as a visible "skipped" note, never a silent drop.
+    atts = [{"kind": "text", "name": f"f{i}.txt", "text": "hi"} for i in range(9)]
+    content = build_user_content("do things", atts)
+    assert isinstance(content, list)
+    joined = "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
+    assert "f8.txt" in joined and "附件未发送" in joined and "已跳过" in joined
+    # the first 8 still ride inline
+    assert "[Attached file: f7.txt]" in joined
+
+
+def test_overflow_note_reaches_reviewer_as_fact():
+    atts = [{"kind": "text", "name": "a.txt", "text": "x"} for _ in range(9)]
+    content = build_user_content("", atts)
+    rt = reviewer_text(content)
+    assert "附件未发送" in rt  # the reviewer sees the skip note (server-generated fact)
