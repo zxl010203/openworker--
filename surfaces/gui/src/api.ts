@@ -66,7 +66,7 @@ const fetch = (
 ): Promise<Response> => {
   const headers = new Headers(init.headers);
   const token = apiToken();
-  if (token) headers.set("X-WorxRelay-Token", token);
+  if (token) headers.set("X-OpenWorker-Token", token);
   if (activeOrg) headers.set("X-OCW-Org", activeOrg);
   return globalThis.fetch(input, { ...init, headers }).then((res) => {
     // Only the local sidecar's own 401 means "this window is signed out". A machine or
@@ -914,7 +914,7 @@ export interface Connector {
   installations?: GithubInstallation[]; // GitHub only: App installations (managed relay)
 }
 
-// --- WorxRelay Cloud (optional sign-in; manual token paste always works) ---
+// --- OpenWorker Cloud (optional sign-in; manual token paste always works) ---
 
 export interface CloudStatus {
   signed_in: boolean;
@@ -2901,7 +2901,7 @@ export interface SlackMember {
 }
 
 // One channel from the workspace roster. Private channels appear only where the
-// bot is a member (Slack API constraint); is_member=false → "invite @WorxRelay" hint.
+// bot is a member (Slack API constraint); is_member=false → "invite @OpenWorker" hint.
 export interface SlackChannelEntry {
   id: string;
   name: string;
@@ -3563,7 +3563,7 @@ export interface CloudAuthConfig {
   audience: string;
 }
 
-// The broker (WorxRelay Cloud API) a hosted deployment pairs with — set from
+// The broker (OpenWorker Cloud API) a hosted deployment pairs with — set from
 // /v1/capabilities so the dashboard can start a managed OAuth connect for a
 // machine from the browser (spec §Cloud-dashboard connect-direct).
 let cloudBase = "";

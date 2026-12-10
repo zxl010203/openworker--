@@ -97,7 +97,7 @@ export function installScenario(scenario: Scenario, onSent: (r: SentRecord) => v
         experimental_connectors: false,
         surfaces: { cowork: true, chat: false, code: true },
         nav_layout: "grouped",
-        scratch_base: "~/WorxRelay",
+        scratch_base: "~/OpenWorker",
         sessions_peek: 5,
         // Curated names, as the real /v1/settings sends them (the cards show the name part).
         model_labels: {
@@ -110,7 +110,7 @@ export function installScenario(scenario: Scenario, onSent: (r: SentRecord) => v
       return {
         internal: true,
         personas: [
-          PERSONA("cowork", "WorxRelay", "general", { default: true }),
+          PERSONA("cowork", "OpenWorker", "general", { default: true }),
           ...personaIds.filter((id) => id !== "cowork").map((id) => PERSONA(id, id, "teams")),
         ],
       };

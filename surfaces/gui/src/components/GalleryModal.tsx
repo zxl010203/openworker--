@@ -34,7 +34,7 @@ const CHIP = "text-label px-1.5 py-0.5 rounded border border-line text-muted";
 type Source = "all" | "openworker" | "team";
 
 function sourceOf(p: GalleryPersona): Exclude<Source, "all"> {
-  return p.publisher === "WorxRelay" ? "openworker" : "team";
+  return p.publisher === "OpenWorker" ? "openworker" : "team";
 }
 
 function ConnectorChip({ name }: { name: string }) {

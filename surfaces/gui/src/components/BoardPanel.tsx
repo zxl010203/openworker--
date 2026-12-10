@@ -125,14 +125,14 @@ export function ItemDetail({
   onTransition,
   onAddNote,
   loadAttachment,
-  onWorxRelay,
+  onOpenWorker,
   hideTitle = false,
 }: {
   detail: BoardItemDetail;
   onTransition?: (item: number, to: string, comment?: string) => void;
   onAddNote?: (item: number, body: string) => Promise<void>;
   loadAttachment?: (stored: string) => Promise<string | null>;
-  onWorxRelay?: (actor: string) => void;
+  onOpenWorker?: (actor: string) => void;
   hideTitle?: boolean;
 }) {
   const { t } = useTranslation();
@@ -155,11 +155,11 @@ export function ItemDetail({
         {detail.assignee && (
           <>
             {" · "}
-            {onWorxRelay ? (
+            {onOpenWorker ? (
               <button
                 className="board-detail-worker"
                 data-testid="board-open-worker"
-                onClick={() => onWorxRelay(detail.assignee)}
+                onClick={() => onOpenWorker(detail.assignee)}
                 title={t("board.open_worker_session")}
               >
                 {detail.assignee} ↗
