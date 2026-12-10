@@ -54,6 +54,20 @@
   test_model_errors.py 全过；引擎/附件/自动标题回归通过；GUI tsc + i18n 键位
   对齐 + PickModelDialog 测试通过。
 
+## P2 压缩包附件（已完成 ✅ 2026-12-10）
+
+- **动机**：用户常需要把整个项目文件夹交给 agent；逐个发文件太笨重，zip 又不能上模型线。
+- **落地**：
+  1. GUI 拖/选 `.zip`（≤30 MiB）→ 服务端解压进会话工作区 `.uploads/<时间戳-名>/`，
+     轮次只携带文件清单，agent 用自己的文件工具读取；
+  2. 防御：500 条目 / 总量 256MB / 单文件 64MB（zip 头声明值 + 实际写出字节双保险）；
+     路径穿越与盘符条目跳过；CRC 损坏成员跳过不炸轮次；
+  3. 一切拒绝（无工作区 / 坏 zip / 超限 / 解码失败）都以可见 note 落进转写，绝不静默丢；
+  4. GUI 把 `.zip` 的 data URL 前缀规范化为 `application/zip`（Windows 浏览器常标
+     空 mime 或 x-zip-compressed）；reviewer / 标题视图把清单折叠为中性标记。
+- **验收**：tests/test_archive_attachments.py 8 条全过；attachments/autotitle 回归通过；
+  GUI tsc + 全量 516 条测试通过。
+
 ## P2 多渠道与密钥管理
 
 - **动机**：一个中转站账号往往不够；需要多渠道轮换。
