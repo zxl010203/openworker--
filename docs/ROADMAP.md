@@ -13,6 +13,7 @@
 - **验收**：主渠道 429 时自动落到备用渠道完成同一轮对话；400 不触发切换；运行记录可见完整切换轨迹；tests 覆盖 402/429/400 三类分流。
 
 ### P1 每模型能力人工覆盖（遗留收尾）
+> **状态：已完成 ✅（2026-12-11 核验）。** 后端 `capabilities_for` 已实现四级合并（用户保存 > 视觉探测 > 矩阵 > 启发式），GUI PickModelDialog 已带 vision/tools/pdf 三个开关（auto/on/off，标注自动判定值）；`tests/test_capabilities.py` TestUserOverrides 覆盖矩阵/启发式/探测三级压制与 bare/prefixed 键互查，43 条全过。
 - **动机**：启发式永远追不上中转站的千奇百怪的模型名；用户需要手动兜底。
 - **方案**：
   1. `model_config.py` 的 KEYS 增加 `vision` / `tools` / `pdf` 三个 BOOL 键；

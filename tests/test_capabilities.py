@@ -139,6 +139,17 @@ class TestUserOverrides:
         set_model_config(model, {"tools": False})
         assert capabilities_for(model).tools is False
 
+    def test_override_wins_over_the_vision_probe(self, tmp_path, monkeypatch) -> None:
+        # Priority contract (P1): user saved > probe verdict > matrix > heuristic.
+        from coworker.model_config import set as set_model_config
+        from coworker.providers import vision_probe
+
+        monkeypatch.setattr(
+            vision_probe, "_cache", {"relay-only-model-z": True}
+        )
+        set_model_config("relay-only-model-z", {"vision": False})
+        assert capabilities_for("relay-only-model-z").vision is False
+
     def test_invalid_override_key_is_rejected(self, tmp_path) -> None:
         from coworker.model_config import clean
 
