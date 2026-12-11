@@ -2419,3 +2419,102 @@ html[data-platform="linux"] ::-webkit-scrollbar-thumb:hover { background-color: 
 .app.tauri-overlay.macos-26 .titlebar-drag { height: 42px; padding-top: 2px; }
 .app.tauri-overlay.macos-26 .sim-traffic-lights { top: 14px; }
 .app.tauri-overlay.macos-26 .sim-traffic-lights span { width: 14px; height: 14px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Motion layer (2026-12-11): one shared vocabulary of entrance / hover / press
+   motion. Keyframes are ocw- prefixed; components opt in per class. Everything
+   collapses under prefers-reduced-motion (the block at the bottom).
+   ═══════════════════════════════════════════════════════════════════════════ */
+@keyframes ocw-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes ocw-pop-in {
+  0%  { opacity: 0; transform: scale(.9); }
+  60% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes ocw-slide-in-right {
+  from { opacity: 0; transform: translateX(14px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes ocw-breathe {
+  0%, 100% { opacity: .55; }
+  50%      { opacity: 1; }
+}
+
+/* opt-in entrance utilities */
+.anim-rise { animation: ocw-fade-up .18s ease-out both; }
+.anim-pop  { animation: ocw-pop-in .16s ease-out both; }
+
+/* transcript bubbles: new answers land with a short rise — subtle enough that a
+   session replay reads as one gentle cascade, not a strobe */
+.bubble-user, .bubble-assistant { animation: ocw-fade-up .18s ease-out both; }
+
+/* composer: the drop target breathes with the drag; the overlay carries the hint */
+.composer { position: relative; transition: border-color .15s ease, box-shadow .15s ease; }
+.composer.dragging {
+  border-color: var(--accent);
+  border-style: dashed;
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 8px 24px -12px var(--accent);
+}
+.drag-overlay {
+  position: absolute; inset: 6px; z-index: 3; border-radius: 14px;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: var(--fs-ui); font-weight: 500; color: var(--accent);
+  pointer-events: none; /* never intercepts the drop */
+  animation: ocw-pop-in .16s ease-out both;
+}
+.drag-overlay .drag-hint-sub { font-size: var(--fs-meta); font-weight: 400; color: var(--muted); }
+
+/* attachment chips: pop in, lift on hover; the X grows and warns before it bites */
+.attach-chip {
+  animation: ocw-pop-in .16s ease-out both;
+  transition: border-color .12s ease, transform .12s ease, box-shadow .12s ease;
+}
+.attach-chip:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px -4px var(--line-strong);
+}
+.attach-x { transition: transform .12s ease, background .12s ease; }
+.attach-x:hover { transform: scale(1.18); background: var(--danger); }
+.attach-x:active { transform: scale(.92); }
+
+/* buttons: one hover/press vocabulary — press always answers the finger */
+button.btn, .rail-mini-btn {
+  transition: background .12s ease, border-color .12s ease, color .12s ease, transform .08s ease;
+}
+button.btn:hover, .rail-mini-btn:hover { border-color: var(--line-strong); }
+button.btn:active, .rail-mini-btn:active, .attach-x:active { transform: scale(.96); }
+
+/* right rail: glides in from the edge; artifact rows lean toward the cursor */
+.right-rail { animation: ocw-slide-in-right .2s ease-out both; }
+.artifact-row { transition: background .12s ease, border-color .12s ease, transform .12s ease; }
+.artifact-row:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  transform: translateX(2px);
+}
+
+/* composer send/stop round button: a touch of life on hover and press */
+.composer-send { transition: transform .12s ease, background-color .15s ease, filter .15s ease; }
+.composer-send:hover { transform: scale(1.08); }
+.composer-send:active { transform: scale(.9); }
+
+/* streaming answer: the pending composer dot breathes while the model thinks */
+.composer-thinking { animation: ocw-breathe 1.4s ease-in-out infinite; }
+
+/* skill popup rows: ride the same entrance as chips */
+.skill-row { animation: ocw-fade-up .14s ease-out both; }
+
+/* ── reduced motion: every animation and hover-lift above collapses ───────── */
+@media (prefers-reduced-motion: reduce) {
+  .anim-rise, .anim-pop, .bubble-user, .bubble-assistant, .attach-chip,
+  .drag-overlay, .right-rail, .skill-row, .composer-thinking { animation: none !important; }
+  .composer, .attach-chip, .attach-x, button.btn, .rail-mini-btn,
+  .artifact-row, .composer-send { transition: none !important; }
+  .artifact-row:hover, .attach-chip:hover, .composer-send:hover { transform: none; }
+}

@@ -189,6 +189,8 @@
     "folder_file_too_big": "Skipped {{n}} file(s) over 64 MB: {{names}} (drop them in the session workspace instead)",
     "folder_too_many": "The folder holds more than 500 files — only the first 500 were sent; for bulk files use the workspace folder",
     "folder_too_heavy": "Over the 256 MB total cap — the excess was skipped",
+    "drop_hint": "Drop to attach",
+    "drop_hint_sub": "Files, folders and screenshots all work",
     "pdf_too_many_pages": "{{name}} skipped — {{pages}} pages is over your {{limit}}-page limit (Settings → Token savings)",
     "pdf_unreadable": "{{name}} skipped — {{error}}",
     "send_approvals_to_inbox": "Send approvals to the Inbox",

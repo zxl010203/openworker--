@@ -657,7 +657,11 @@ export function Composer(props: Props) {
           e.preventDefault();
           setDragging(true);
         }}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={(e) => {
+          // Only leave when the pointer truly exits the composer — moving between
+          // children fires dragLeave per element, which would flicker the overlay.
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
@@ -689,6 +693,14 @@ export function Composer(props: Props) {
           })();
         }}
       >
+        {/* Drag feedback overlay (2026-12-11): pointer-events-none so the drop
+            always lands on the composer itself, never on this layer. */}
+        {dragging && (
+          <div className="drag-overlay" data-testid="composer-drag-overlay">
+            <span>{t("composer.drop_hint")}</span>
+            <span className="drag-hint-sub">{t("composer.drop_hint_sub")}</span>
+          </div>
+        )}
         {/* "/" force-run popup — in-flow above the textarea; rows are the session's
             effective menu only (muted/disabled skills never appear). */}
         {slashQuery !== null && (
@@ -704,7 +716,7 @@ export function Composer(props: Props) {
                   role="option"
                   aria-selected={i === slashIndex}
                   className={
-                    "w-full text-left flex items-center gap-2 px-2 py-1.5 rounded-lg " +
+                    "skill-row w-full text-left flex items-center gap-2 px-2 py-1.5 rounded-lg " +
                     (i === slashIndex ? "bg-paper" : "hover:bg-paper")
                   }
                   onMouseEnter={() => setSlashIndex(i)}
@@ -935,7 +947,7 @@ export function Composer(props: Props) {
           ) : (
             <button
               className={
-                "w-7 h-7 rounded-full grid place-items-center shrink-0 transition-colors " +
+                "composer-send w-7 h-7 rounded-full grid place-items-center shrink-0 transition-colors " +
                 (hasContent && props.connected && !dictation?.recording && !dictationBusy
                   ? "bg-accent text-white hover:brightness-105"
                   : "bg-paper border border-line text-faint")

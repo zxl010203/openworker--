@@ -479,7 +479,7 @@ export function ProviderCards({
   lastUsed?: boolean;
 }) {
   const card =
-    "flex items-center gap-2.5 rounded-xl border border-line bg-panel px-3 py-2.5 text-left hover:border-lineStrong transition-colors";
+    "anim-rise flex items-center gap-2.5 rounded-xl border border-line bg-panel px-3 py-2.5 text-left hover:border-lineStrong transition-colors hover:-translate-y-px hover:shadow-[0_3px_10px_-6px_rgba(0,0,0,0.15)]";
   return (
     <div className={gridClass}>
       {ps.ordered.map((p) => (
