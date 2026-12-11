@@ -135,9 +135,9 @@ export interface SessionInfo {
   };
 }
 
-// Attachments (images, PDFs, text files, zip archives) sent with a user message.
+// Attachments (images, PDFs, text files, zip archives, xlsx tables) sent with a user message.
 export interface Attachment {
-  kind: "image" | "text" | "pdf" | "archive";
+  kind: "image" | "text" | "pdf" | "archive" | "table";
   name: string;
   mime?: string;
   data_url?: string; // images + PDFs + archives

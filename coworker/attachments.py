@@ -30,6 +30,18 @@ MAX_ARCHIVE_FILE = 64 * 1024 * 1024  # per extracted file
 ARCHIVE_LISTING_PREFIX = "[Attached archive: "
 ARCHIVE_LISTING_MAX_ENTRIES = 100  # lines in the listing the model sees
 
+# Tables (xlsx, P2 2026-12-11): a spreadsheet rides like an archive — the binary
+# workbook can't go on the wire as context, so the SERVER parses it into a compact
+# text table (first N rows per sheet) and saves the original into the session
+# workspace so the agent can re-read the full data with its file tools.
+MAX_TABLE_BYTES = 20 * 1024 * 1024  # decoded xlsx cap — matches the GUI's 20 MiB pick limit
+MAX_TABLE_CHARS = 30_000_000  # data-URL length cap: base64(20 MiB) ≈ 27.9M + prefix headroom
+MAX_TABLE_ROWS = 200  # rows shown per sheet
+MAX_TABLE_COLS = 60  # columns shown per row
+MAX_TABLE_SHEETS = 5  # sheets parsed (new-api-era workbooks rarely exceed this)
+MAX_TABLE_CELL_CHARS = 120  # per-cell truncation
+TABLE_LISTING_PREFIX = "[Attached table: "
+
 # Marks an inlined text attachment inside a text part. `reviewer_text` keys off it, so the
 # spelling must not drift from `build_user_content` — both live here for exactly that reason.
 ATTACHED_TEXT_PREFIX = "[Attached file: "
@@ -127,6 +139,169 @@ def expand_archive_attachment(name: str, data_url: str, dest_dir: Any) -> dict[s
     return _note("\n".join(lines))
 
 
+def _is_data_table(url: Any) -> bool:
+    return isinstance(url, str) and url.startswith("data:") and ";base64," in url
+
+
+def _decode_data_url(data_url: str) -> bytes:
+    import base64
+
+    return base64.b64decode(data_url.split(";", 1)[1].split(",", 1)[1])
+
+
+def _xlsx_tables(data: bytes) -> list[tuple[str, list[list[str]]]]:
+    """Parse an .xlsx workbook (stdlib zipfile + ElementTree — no new deps) into
+    (sheet_name, rows) pairs. Cell values resolve through sharedStrings; rows/cols
+    beyond the caps are simply not returned (the caller says so). Raises on any
+    structurally invalid workbook."""
+    import io
+    import re
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    RNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    PKG_RNS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        # Shared strings: every <si> joins its <t> descendants (plain or rich runs).
+        shared: list[str] = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            root = ET.fromstring(z.read("xl/sharedStrings.xml"))
+            for si in root.findall(f"{NS}si"):
+                shared.append("".join(t.text or "" for t in si.iter(f"{NS}t")))
+
+        # Sheet order from workbook.xml; r:id → target path via the rels file.
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        rel_target = {
+            rel.get("Id"): rel.get("Target") or ""
+            for rel in rels.iter(f"{PKG_RNS}Relationship")
+        }
+
+        def _col_index(ref: str) -> int:
+            letters = re.match(r"[A-Z]+", ref or "A")
+            n = 0
+            for ch in (letters.group(0) if letters else "A"):
+                n = n * 26 + (ord(ch) - 64)
+            return n
+
+        out: list[tuple[str, list[list[str]], int]] = []
+        for sheet in list(wb.iter(f"{NS}sheet"))[:MAX_TABLE_SHEETS]:
+            target = rel_target.get(sheet.get(f"{RNS}id") or "", "")
+            path = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
+            if path not in z.namelist():
+                continue
+            rows: list[list[str]] = []
+            total = 0
+            for row in ET.fromstring(z.read(path)).iter(f"{NS}row"):
+                cells: dict[int, str] = {}
+                for c in row.iter(f"{NS}c"):
+                    ref = c.get("r") or ""
+                    idx = _col_index(ref)
+                    if idx > MAX_TABLE_COLS:
+                        continue
+                    ctype = c.get("t") or "n"
+                    if ctype == "inlineStr":
+                        val = "".join(t.text or "" for t in c.iter(f"{NS}t"))
+                    else:
+                        v = c.find(f"{NS}v")
+                        raw = v.text or "" if v is not None else ""
+                        if ctype == "s":
+                            try:
+                                val = shared[int(raw)]
+                            except (ValueError, IndexError):
+                                val = raw
+                        elif ctype == "b":
+                            val = "TRUE" if raw == "1" else "FALSE"
+                        else:
+                            val = raw
+                    if len(val) > MAX_TABLE_CELL_CHARS:
+                        val = val[:MAX_TABLE_CELL_CHARS] + "…"
+                    cells[idx] = val
+                if cells:
+                    total += 1
+                    if len(rows) < MAX_TABLE_ROWS:  # show the first N, count them all
+                        width = max(cells)
+                        rows.append([cells.get(i, "") for i in range(1, width + 1)])
+            out.append((sheet.get("name") or "Sheet", rows, total))
+        return out
+
+
+def expand_table_attachment(
+    name: str, data_url: str, dest_dir: Any = None
+) -> dict[str, Any]:
+    """xlsx → a compact text listing the model reads directly, with the ORIGINAL
+    workbook saved into the session workspace (`dest_dir`, shared with archives)
+    so the agent can re-read full data via its file tools. Every failure mode —
+    oversized, not .xlsx, corrupt workbook — comes back as a visible note."""
+
+    def _note(body: str) -> dict[str, Any]:
+        return {"text": body}
+
+    lowered = str(name or "").lower()
+    if lowered.endswith(".xls"):
+        return _note(
+            f"{TABLE_LISTING_PREFIX}{name}] — 旧版 .xls 格式暂不支持，请另存为 .xlsx 后重试"
+        )
+    try:
+        data = _decode_data_url(data_url)
+    except Exception:
+        return _note(f"{TABLE_LISTING_PREFIX}{name}] — 表格数据解码失败，已跳过")
+    if len(data) > MAX_TABLE_BYTES:
+        mb = len(data) / 1024 / 1024
+        return _note(
+            f"{TABLE_LISTING_PREFIX}{name}] — 表格 {mb:.1f} MB 超过 {MAX_TABLE_BYTES // 1024 // 1024} MB 上限，已跳过"
+        )
+    if not lowered.endswith(".xlsx"):
+        return _note(f"{TABLE_LISTING_PREFIX}{name}] — 不支持的表格格式，仅支持 .xlsx")
+
+    # Keep the original alongside the extracted archives — the note's tail points
+    # the agent at it. A missing/failed workspace save only drops the pointer line.
+    saved_rel = ""
+    if dest_dir is not None:
+        try:
+            from datetime import datetime
+
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            safe = "".join(
+                c for c in Path(name).name if c not in '\\/:*?"<>|' and ord(c) >= 32
+            ).strip(" .") or "table.xlsx"
+            dest = Path(dest_dir)
+            dest.mkdir(parents=True, exist_ok=True)
+            path = dest / f"{stamp}-{safe}"[:120]
+            path.write_bytes(data)
+            saved_rel = str(path)
+        except Exception:
+            saved_rel = ""
+
+    try:
+        sheets = _xlsx_tables(data)
+    except Exception:
+        return _note(f"{TABLE_LISTING_PREFIX}{name}] — 无法解析该 Excel 工作簿，已跳过")
+    if not sheets or all(not total for _, _, total in sheets):
+        return _note(f"{TABLE_LISTING_PREFIX}{name}] — 工作簿里没有可读的数据行")
+
+    lines = [f"{TABLE_LISTING_PREFIX}{name}] 内容如下（每格用 | 分隔）："]
+    for sheet_name, rows, total in sheets:
+        if not total:
+            continue
+        shown = len(rows)
+        lines.append(f"工作表「{sheet_name}」共 {total} 行，显示前 {shown} 行：")
+        for row in rows:
+            lines.append("| " + " | ".join(row) + " |")
+        if total > shown:
+            lines.append(f"… 其余 {total - shown} 行未显示")
+    if len(sheets) > 1:
+        lines.append(
+            f"（共 {len(sheets)} 个工作表，仅显示前 {min(len(sheets), MAX_TABLE_SHEETS)} 个有数据的）"
+        )
+    if saved_rel:
+        lines.append(f"原始文件已保存到 {saved_rel}，可用文件工具读取全部数据。")
+    lines.append("]")
+    return _note("\n".join(lines))
+
+
 def build_user_content(
     text: Optional[str],
     attachments: Optional[list[dict]] = None,
@@ -135,8 +310,8 @@ def build_user_content(
 ) -> Any:
     """Return `str` (no attachments) or a list of OpenAI content-parts (with attachments).
 
-    Each attachment is `{"kind": "image"|"pdf"|"text"|"archive", "name"?, "data_url"?
-    (image/pdf/archive), "text"? (text)}`. Invalid/oversized attachments are skipped
+    Each attachment is `{"kind": "image"|"pdf"|"text"|"archive"|"table", "name"?, "data_url"?
+    (image/pdf/archive/table), "text"? (text)}`. Invalid/oversized attachments are skipped
     rather than failing the turn; archives (P2 2026-12-10) are extracted into
     `archive_dir` and ride as a visible file-listing note — every rejection (no dir,
     bad zip, over cap) also lands as a note, never a silent drop.
@@ -191,6 +366,22 @@ def build_user_content(
                     parts.append(
                         {"type": "text", "text": note["text"]}
                     )
+                    added += 1
+        elif kind == "table":
+            url = a.get("data_url") or ""
+            name = str(a.get("name") or "table.xlsx")
+            if not _is_data_table(url) or len(url) > MAX_TABLE_CHARS:
+                parts.append(
+                    {
+                        "type": "text",
+                        "text": f"{TABLE_LISTING_PREFIX}{name}] — 表格数据缺失或超过 {MAX_TABLE_BYTES // 1024 // 1024} MB 上限，已跳过",
+                    }
+                )
+                added += 1
+            else:
+                note = expand_table_attachment(name, url, dest_dir=archive_dir)
+                if note.get("text"):
+                    parts.append({"type": "text", "text": note["text"]})
                     added += 1
         elif kind == "text":
             body = str(a.get("text") or "")[:MAX_TEXT_CHARS]
@@ -252,6 +443,10 @@ def reviewer_text(content: Any) -> str:
                 # same rule as inlined text files (failure direction: less information).
                 name = text[len(ARCHIVE_LISTING_PREFIX) :].split("]", 1)[0]
                 out.append(f"[user attached: {name or 'an archive'}]")
+            elif text.startswith(TABLE_LISTING_PREFIX):
+                # Table listings name sheets/rows — same neutral-marker rule.
+                name = text[len(TABLE_LISTING_PREFIX) :].split("]", 1)[0]
+                out.append(f"[user attached: {name or 'a table'}]")
             elif text:
                 out.append(text)
         elif ptype == "image_url":
@@ -277,7 +472,13 @@ def content_to_text(content: Any, *, image_placeholder: str = "[image]") -> str:
                 t = str(part.get("text", ""))
                 # Archive listings are server-generated file inventories — collapse them
                 # so titles/previews don't grow a hundred filenames (P2 2026-12-10).
-                out.append(t if not t.startswith(ARCHIVE_LISTING_PREFIX) else "[archive]")
+                # Table listings collapse the same way (P2 2026-12-11).
+                if t.startswith(TABLE_LISTING_PREFIX):
+                    out.append("[table]")
+                elif t.startswith(ARCHIVE_LISTING_PREFIX):
+                    out.append("[archive]")
+                else:
+                    out.append(t)
             elif part.get("type") == "image_url" and image_placeholder:
                 out.append(image_placeholder)
             elif part.get("type") == "file" and image_placeholder:

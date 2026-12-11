@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getI18n, useTranslation } from "react-i18next";
 import type { Attachment, SessionUsage } from "../types";
-import { isArchiveFile, isPdfFile, readFile } from "../attach";
+import { collectDroppedEntries, isArchiveFile, isPdfFile, isTableFile, readFile } from "../attach";
 import { ProjectBindMenu } from "./ProjectBindMenu";
 import { getSessionModelSettings, getSettings, inspectPdf, sessionSkills, setSessionModelSettings, type ModelControls, type SessionSkillRow } from "../api";
 import { formatTokens, totalTokens } from "../usage";
@@ -357,7 +357,10 @@ export function Composer(props: Props) {
   // Attach-time PDF thresholds (Settings → Token savings): a PDF over the user's page or
   // size limit is REJECTED with a visible notice — never attached, never silently dropped.
   // The rationale is token cost: a big PDF re-rides every turn of the conversation.
-  const addFiles = async (files: FileList | File[]) => {
+  const addFiles = async (
+    files: FileList | File[],
+    nameOverrides?: Map<File, string>, // folder drops: the model sees "src/main.py", not "main.py"
+  ) => {
     const list = Array.from(files);
     let maxPages = 20;
     let maxMb = 10;
@@ -387,9 +390,24 @@ export function Composer(props: Props) {
         );
         continue;
       }
+      // P2 2026-12-11: xlsx tables ride at their own 20MB cap — the server parses them.
+      if (isTableFile(file) && file.size > 20 * 1024 * 1024) {
+        showAttachNotice(
+          t("composer.xlsx_too_big", { name: file.name, mb: (file.size / 1024 / 1024).toFixed(1) }),
+        );
+        continue;
+      }
       accepted.push(file);
     }
-    const read = (await Promise.all(accepted.map(readFile))).filter(Boolean) as Attachment[];
+    const read = (
+      await Promise.all(accepted.map(async (file) => {
+        const a = await readFile(file);
+        // Folder drops carry a relative path — that's the name the model should see,
+        // or 20 files named "main.py" are indistinguishable.
+        const override = nameOverrides?.get(file);
+        return a ? (override ? { ...a, name: override } : a) : null;
+      }))
+    ).filter(Boolean) as Attachment[];
     const next: Attachment[] = [];
     for (const a of read) {
       if (a.kind === "pdf" && a.data_url) {
@@ -643,7 +661,32 @@ export function Composer(props: Props) {
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+          // Folder support (P2 2026-12-11): webkitGetAsEntry is only valid INSIDE the
+          // event, before any await — capture entries synchronously, then walk async.
+          const items = e.dataTransfer.items;
+          const files = e.dataTransfer.files;
+          void (async () => {
+            const collected = await collectDroppedEntries(items);
+            if (collected.files.length) {
+              await addFiles(
+                collected.files.map((f) => f.file),
+                new Map(collected.files.map((f) => [f.file, f.path])),
+              );
+              if (collected.oversize.length)
+                showAttachNotice(
+                  t("composer.folder_file_too_big", {
+                    names: collected.oversize.slice(0, 3).join("、"),
+                    n: collected.oversize.length,
+                  }),
+                );
+              if (collected.truncatedFiles)
+                showAttachNotice(t("composer.folder_too_many"));
+              if (collected.truncatedBytes)
+                showAttachNotice(t("composer.folder_too_heavy"));
+            } else if (files.length) {
+              addFiles(files);
+            }
+          })();
         }}
       >
         {/* "/" force-run popup — in-flow above the textarea; rows are the session's
