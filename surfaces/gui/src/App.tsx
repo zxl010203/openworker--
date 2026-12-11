@@ -290,6 +290,50 @@ export function App() {
     reasoningRef.current = value;
     setReasoningStreamState(value);
   };
+  // Streaming batch (2026-12-11, P0 — docs/competitive-ui-research.md §3.1): token deltas
+  // accumulate here and ONE rAF flush applies them per frame. Per-delta setState
+  // re-rendered the whole App — and re-parsed every transcript bubble's Markdown — at
+  // token rate (100 tok/s ≈ 100 full re-renders/s). Claude Desktop's own fix is the same
+  // shape (64ms merge window); rAF aligns us with the compositor. Anything that READS or
+  // CLEARS the mirrors (assistant_message, turn_start, the interrupted-turn flush) must
+  // call flushDeltaNow() first, or the last buffered tokens vanish.
+  const pendingDelta = useRef({ text: "", reasoning: "" });
+  const deltaFlushRaf = useRef(0);
+  const flushDeltaNow = () => {
+    if (deltaFlushRaf.current) {
+      cancelAnimationFrame(deltaFlushRaf.current);
+      deltaFlushRaf.current = 0;
+    }
+    const { text, reasoning } = pendingDelta.current;
+    pendingDelta.current = { text: "", reasoning: "" };
+    if (text) {
+      streamingRef.current += text;
+      setStreamingState(streamingRef.current);
+    }
+    if (reasoning) {
+      reasoningRef.current += reasoning;
+      setReasoningStreamState(reasoningRef.current);
+    }
+  };
+  const scheduleDeltaFlush = () => {
+    if (!deltaFlushRaf.current)
+      deltaFlushRaf.current = requestAnimationFrame(flushDeltaNow);
+  };
+  // Session switches / disconnects: buffered tokens belong to the OLD session —
+  // drop them instead of letting the next frame paint them into the new transcript.
+  const discardPendingDelta = () => {
+    if (deltaFlushRaf.current) {
+      cancelAnimationFrame(deltaFlushRaf.current);
+      deltaFlushRaf.current = 0;
+    }
+    pendingDelta.current = { text: "", reasoning: "" };
+  };
+  useEffect(
+    () => () => {
+      if (deltaFlushRaf.current) cancelAnimationFrame(deltaFlushRaf.current);
+    },
+    [],
+  );
   const [todo, setTodo] = useState<TodoItem[]>([]);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [projects, setProjects] = useState<RecentWorkspace[]>([]);
@@ -873,6 +917,7 @@ export function App() {
       // (owner-hit 2026-07-22). Promote it to a durable transcript item — the engine persists
       // the same text server-side, so the live view and a session reload now agree.
       const flushPartialStream = () => {
+        flushDeltaNow(); // interrupted turns must still see buffered tokens
         const partial = streamingRef.current;
         const thinking = reasoningRef.current;
         if (!partial && !thinking) return;
@@ -917,6 +962,7 @@ export function App() {
           if (typeof d.running === "boolean") setRunning(d.running);
           break;
         case "turn_start":
+          flushDeltaNow(); // previous turn's tail tokens land before the buffers clear
           setRunning(true);
           setReviewerPaused(false); // a fresh user message resets the denial streak
           setStreaming("");
@@ -950,12 +996,15 @@ export function App() {
           }
           break;
         case "assistant_delta":
-          setStreaming((s) => s + (d.text || ""));
+          pendingDelta.current.text += d.text || "";
+          scheduleDeltaFlush();
           break;
         case "reasoning_delta":
-          setReasoningStream(reasoningRef.current + (d.text || ""));
+          pendingDelta.current.reasoning += d.text || "";
+          scheduleDeltaFlush();
           break;
         case "assistant_message": {
+          flushDeltaNow(); // apply buffered tokens before the final message folds them in
           if (d.usage) setUsage((u) => addTurnUsage(u, d.usage));
           // The event's reasoning is authoritative (covers background-delivered turns);
           // the local buffer is the fallback for older servers.
@@ -1492,6 +1541,7 @@ export function App() {
     setMachine(null); // a fresh draft starts on This Mac; the runs-on chip re-targets it
     setItems([]);
     setUsage(emptyUsage());
+    discardPendingDelta();
     setStreaming("");
     setTodo([]);
     setRunning(false);
@@ -1638,6 +1688,7 @@ export function App() {
   const selectSession = async (id: string, ws: string, ag: string) => {
     setSurface("session"); // selecting a conversation always returns to the conversation view
     setTodo([]);
+    discardPendingDelta();
     setStreaming("");
     setRunning(false);
     if (ag) setAgent(ag);
@@ -1704,6 +1755,7 @@ export function App() {
     setAgent(name);
     setItems([]);
     setUsage(emptyUsage());
+    discardPendingDelta();
     setStreaming("");
     setTodo([]);
     setRunning(false);
@@ -1761,6 +1813,7 @@ export function App() {
     setGateCreate(false);
     setItems([]);
     setUsage(emptyUsage());
+    discardPendingDelta();
     setStreaming("");
     setTodo([]);
     setSessionId(newId());
@@ -1774,6 +1827,7 @@ export function App() {
     setSurface("session");
     setItems([]);
     setUsage(emptyUsage());
+    discardPendingDelta();
     setStreaming("");
     setTodo([]);
     setRunning(false);
@@ -1799,6 +1853,7 @@ export function App() {
     if (archived && id === sessionId) {
       setItems([]);
       setUsage(emptyUsage());
+      discardPendingDelta();
       setStreaming("");
       setTodo([]);
       setRunning(false);
@@ -1812,6 +1867,7 @@ export function App() {
     if (id === sessionId) {
       setItems([]);
       setUsage(emptyUsage());
+      discardPendingDelta();
       setStreaming("");
       setTodo([]);
       setRunning(false);

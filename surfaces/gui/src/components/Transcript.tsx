@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { getI18n, useTranslation } from "react-i18next";
 import type { ApprovalDecision, Item } from "../types";
 import { shortArgs } from "./ApprovalCard";
@@ -80,7 +80,15 @@ function BubbleMeta({ text, ts, align }: { text: string; ts?: number; align: "le
 // Reasoning-model thinking text (model-layer roadmap item 4): a quiet disclosure —
 // collapsed by default, the trace one click away. `live` = still streaming (pulsing label);
 // App renders that variant above the transcript, this one rides a finalized assistant item.
-export function ThinkingBlock({ text, live }: { text: string; live?: boolean }) {
+// memo (2026-12-11, P0 streaming fix): completed thinking blocks never change —
+// skip their re-render (and any nested parsing) on every streaming flush.
+export const ThinkingBlock = memo(function ThinkingBlock({
+  text,
+  live,
+}: {
+  text: string;
+  live?: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
@@ -102,7 +110,7 @@ export function ThinkingBlock({ text, live }: { text: string; live?: boolean }) 
       )}
     </div>
   );
-}
+});
 
 type ToolItem = Extract<Item, { kind: "tool" }>;
 type ApprovalItem = Extract<Item, { kind: "approval" }>;

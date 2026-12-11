@@ -1,3 +1,4 @@
+import { memo } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import { useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
@@ -57,7 +58,10 @@ function ArtifactChip({ path, title }: { path: string; title: string }) {
 // Assistant messages rendered as GitHub-flavored markdown (headings, lists, tables, code,
 // links). Links open externally — never navigate the app shell — except artifact: links,
 // which open the session's artifact viewer.
-export function Markdown({ text }: { text: string }) {
+// memo (2026-12-11, P0 streaming fix): completed messages' text never changes —
+// without memo, every streaming flush re-rendered the transcript AND re-parsed
+// EVERY bubble's Markdown AST at frame rate. Shallow text compare skips them.
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
       <ReactMarkdown
@@ -90,4 +94,4 @@ export function Markdown({ text }: { text: string }) {
       </ReactMarkdown>
     </div>
   );
-}
+});
