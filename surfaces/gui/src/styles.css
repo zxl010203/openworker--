@@ -2469,6 +2469,19 @@ html[data-platform="linux"] ::-webkit-scrollbar-thumb:hover { background-color: 
 }
 .drag-overlay .drag-hint-sub { font-size: var(--fs-meta); font-weight: 400; color: var(--muted); }
 
+/* trailing ghost: the fixed-position wrapper carries the per-frame translate
+   (will-change keeps it on the compositor); the chip INSIDE owns the entrance
+   animation, so the two transforms never fight. */
+.drag-ghost { position: fixed; top: 0; left: 0; z-index: 60; pointer-events: none; will-change: transform; }
+.drag-ghost-chip {
+  width: 36px; height: 42px; border-radius: 9px;
+  background: var(--panel); border: 1.5px solid var(--accent); color: var(--accent);
+  box-shadow: 0 8px 22px -8px var(--accent), 0 2px 8px rgba(0, 0, 0, 0.18);
+  display: grid; place-items: center;
+  transform: rotate(-6deg);
+  animation: ocw-pop-in .16s ease-out both;
+}
+
 /* attachment chips: pop in, lift on hover; the X grows and warns before it bites */
 .attach-chip {
   animation: ocw-pop-in .16s ease-out both;
@@ -2514,6 +2527,8 @@ button.btn:active, .rail-mini-btn:active, .attach-x:active { transform: scale(.9
 @media (prefers-reduced-motion: reduce) {
   .anim-rise, .anim-pop, .bubble-user, .bubble-assistant, .attach-chip,
   .drag-overlay, .right-rail, .skill-row, .composer-thinking { animation: none !important; }
+  /* the trailing ghost is pure motion — it simply does not exist */
+  .drag-ghost { display: none !important; }
   .composer, .attach-chip, .attach-x, button.btn, .rail-mini-btn,
   .artifact-row, .composer-send { transition: none !important; }
   .artifact-row:hover, .attach-chip:hover, .composer-send:hover { transform: none; }

@@ -354,6 +354,40 @@ export function Composer(props: Props) {
   const voiceReady = !!dictation?.supported && !!dictation?.model_verified && !!dictation?.test_passed;
   const recordingTime = `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, "0")}`;
 
+  // Trailing drag ghost (2026-12-11): a light file chip that follows the cursor
+  // while a drag hovers over the composer. A rAF lerp toward the last dragover
+  // point gives it a lazy trailing feel; pointer-events-none means it can never
+  // eat the drop itself.
+  const dragTarget = useRef<{ x: number; y: number } | null>(null);
+  const dragPos = useRef<{ x: number; y: number } | null>(null);
+  const [dragGhost, setDragGhost] = useState<{ x: number; y: number } | null>(null);
+  const ghostRaf = useRef<number | null>(null);
+
+  const startGhostLoop = () => {
+    if (ghostRaf.current !== null) return;
+    const step = () => {
+      const t = dragTarget.current;
+      const c = dragPos.current;
+      if (t && c) {
+        const next = { x: c.x + (t.x - c.x) * 0.3, y: c.y + (t.y - c.y) * 0.3 };
+        dragPos.current = next;
+        setDragGhost(next);
+      }
+      ghostRaf.current = requestAnimationFrame(step);
+    };
+    ghostRaf.current = requestAnimationFrame(step);
+  };
+  const stopGhostLoop = () => {
+    if (ghostRaf.current !== null) {
+      cancelAnimationFrame(ghostRaf.current);
+      ghostRaf.current = null;
+    }
+    dragTarget.current = null;
+    dragPos.current = null;
+    setDragGhost(null);
+  };
+  useEffect(() => stopGhostLoop, []);
+
   // Attach-time PDF thresholds (Settings → Token savings): a PDF over the user's page or
   // size limit is REJECTED with a visible notice — never attached, never silently dropped.
   // The rationale is token cost: a big PDF re-rides every turn of the conversation.
@@ -656,15 +690,22 @@ export function Composer(props: Props) {
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
+          dragTarget.current = { x: e.clientX, y: e.clientY };
+          if (!dragPos.current) dragPos.current = { x: e.clientX, y: e.clientY };
+          startGhostLoop();
         }}
         onDragLeave={(e) => {
           // Only leave when the pointer truly exits the composer — moving between
           // children fires dragLeave per element, which would flicker the overlay.
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setDragging(false);
+            stopGhostLoop();
+          }
         }}
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
+          stopGhostLoop();
           // Folder support (P2 2026-12-11): webkitGetAsEntry is only valid INSIDE the
           // event, before any await — capture entries synchronously, then walk async.
           const items = e.dataTransfer.items;
@@ -699,6 +740,22 @@ export function Composer(props: Props) {
           <div className="drag-overlay" data-testid="composer-drag-overlay">
             <span>{t("composer.drop_hint")}</span>
             <span className="drag-hint-sub">{t("composer.drop_hint_sub")}</span>
+          </div>
+        )}
+        {/* Trailing ghost: rides the cursor with a slight lag; fixed-position so it
+            can follow past the composer's own box edge too. pointer-events-none. */}
+        {dragging && dragGhost && (
+          <div
+            className="drag-ghost"
+            style={{ transform: `translate(${dragGhost.x + 14}px, ${dragGhost.y + 16}px)` }}
+            data-testid="composer-drag-ghost"
+          >
+            <div className="drag-ghost-chip">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6" />
+              </svg>
+            </div>
           </div>
         )}
         {/* "/" force-run popup — in-flow above the textarea; rows are the session's
