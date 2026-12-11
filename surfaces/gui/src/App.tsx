@@ -968,6 +968,9 @@ export function App() {
                 text: d.text || "",
                 ts: Date.now() / 1000,
                 ...(reasoning ? { reasoning } : {}),
+                // Failover trace (P0 2026-12-11): "channel 2 (host) via channel 3" —
+                // the transcript chip proves a backup channel took over.
+                ...(d.served_by ? { served_by: String(d.served_by) } : {}),
               },
             ]);
           setStreaming(""); // finalized into items (or empty tool-only turn)

@@ -636,6 +636,17 @@ export function Transcript({ items, running, streamingText, onRetry, onOpenConne
                 {item.reasoning && <ThinkingBlock text={item.reasoning} />}
                 <Markdown text={item.text} />
                 <BubbleMeta text={item.text} ts={item.ts} align="left" />
+                {/* Failover trace (P0 2026-12-11): "… via channel 2 (host)" proves a
+                    backup channel took over; primary-channel replies carry no tag. */}
+                {item.served_by?.includes("via channel") && (
+                  <div
+                    className="text-meta text-faint mt-0.5"
+                    data-testid="assistant-served-by"
+                    title={item.served_by}
+                  >
+                    🔀 {t("transcript.served_by_channel", { trace: item.served_by })}
+                  </div>
+                )}
               </div>
             );
           case "dirreq":

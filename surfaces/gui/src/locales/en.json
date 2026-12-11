@@ -234,6 +234,7 @@
     "thinking_live": "Thinking…",
     "thinking_process": "Thought process",
     "who_assistant": "Assistant",
+    "served_by_channel": "Served by a failover channel ({{trace}})",
     "retry": "Retry",
     "approval": {
       "approved": "✓ user-approved",

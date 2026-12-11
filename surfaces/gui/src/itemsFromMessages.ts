@@ -56,6 +56,8 @@ export function itemsFromMessages(messages: ConversationMessage[]): Item[] {
           text: m.content || "",
           ...(typeof m.ts === "number" ? { ts: m.ts } : {}),
           ...(m.reasoning ? { reasoning: m.reasoning } : {}),
+          // Failover trace (P0 2026-12-11): survives session reload like the live chip.
+          ...(m.served_by ? { served_by: String(m.served_by) } : {}),
         });
       for (const tc of m.tool_calls || []) {
         let args: any = {};

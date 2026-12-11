@@ -232,6 +232,7 @@
     "thinking_live": "思考中…",
     "thinking_process": "思考过程",
     "who_assistant": "助手",
+    "served_by_channel": "经备用渠道接管（{{trace}}）",
     "retry": "重试",
     "approval": {
       "approved": "✓ 你已批准",
