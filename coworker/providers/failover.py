@@ -52,6 +52,13 @@ _SWITCHABLE_BODY = (
     "令牌状态不可用",
     "invalid api key",
     "invalid token",
+    "authentication fails",
+    # no channel serves this model on THIS relay — another channel might (the
+    # most common multi-relay shape: different relays stock different models)
+    "无可用渠道",
+    "模型不存在",
+    "channel not available",
+    "no available channel",
 )
 
 
@@ -142,14 +149,16 @@ class FailoverClient(ProviderClient):
             if client is None:
                 overlay = dict(self._profile)
                 ch = self._channels[index]
+                # A channel overrides ONLY what it declares: a key-only entry
+                # inherits the profile's base_url (the dominant real shape — same
+                # relay, rotated key), and an endpoint-only entry inherits the
+                # profile's key. Blanking both would silently drop the endpoint
+                # and land the call on the provider's default host (real-run bug
+                # caught 2026-12-11: a backup relay key sent to api.deepseek.com).
                 if ch.get("base_url"):
                     overlay["base_url"] = ch["base_url"]
-                else:
-                    overlay.pop("base_url", None)
                 if ch.get("api_key"):
                     overlay["api_key"] = ch["api_key"]
-                else:
-                    overlay.pop("api_key", None)
                 client = build_provider_client(self._name, overlay, self._secrets)
                 self._clients[index] = client
             return client
@@ -231,7 +240,15 @@ class FailoverClient(ProviderClient):
             if first is not None:
                 yield first
             if chunks is not None:
-                yield from chunks
+                # The turn usually rides the FINAL chunk, not the first (real-run
+                # audit showed served_by=None on streamed wins) — tag whichever
+                # later chunk carries it.
+                tagged = first is not None and getattr(first, "turn", None) is not None
+                for chunk in chunks:
+                    if not tagged and getattr(chunk, "turn", None) is not None:
+                        self._tag(chunk.turn, index)
+                        tagged = True
+                    yield chunk
             return
         raise last_exc or RuntimeError("no failover channels configured")
 

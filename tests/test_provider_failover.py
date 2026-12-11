@@ -138,6 +138,13 @@ def test_balance_and_rate_limit_bodies_switch_even_on_400():
     assert is_switchable(_FakeError(400, "请求过于频繁"))
 
 
+def test_no_available_channel_switches():
+    """Real-world shape: relay A doesn't stock the model, relay B does."""
+    assert is_switchable(_FakeError(404, "当前分组无可用渠道"))
+    assert is_switchable(_FakeError(404, "该模型不存在或已下线"))
+    assert is_switchable(_FakeError(message="no available channel"))
+
+
 def test_request_errors_and_network_failures_do_not_switch():
     assert not is_switchable(_FakeError(400, "invalid_request_error: bad tool schema"))
     assert not is_switchable(_FakeError(500, "internal server error"))
@@ -245,6 +252,31 @@ def test_stream_mid_stream_failure_does_not_switch(patched_build):
     assert "sk-2" not in patched_build["built"]
 
 
+def test_stream_tags_turn_on_final_chunk(patched_build):
+    """Real-run bug (2026-12-11): the turn rides the FINAL stream chunk — the tag
+    must land there, not only on the first chunk (audit showed served_by=None)."""
+    built = patched_build["install"](
+        {
+            "sk-1": [_FakeError(429, "too many requests")],
+            "sk-2": [
+                [
+                    StreamChunk(text_delta="hel"),
+                    StreamChunk(text_delta="lo", turn=AssistantTurn(text="hello")),
+                ]
+            ],
+        }
+    )
+    client = FailoverClient(
+        "openai",
+        {"api_key": "sk-1", "channels": [{"api_key": "sk-2"}]},
+        secrets=None,
+    )
+    chunks = list(client.stream(model="gpt-x", messages=[]))
+    final = next(c for c in chunks if c.turn is not None)
+    assert final.turn.served_by and "channel 2" in final.turn.served_by
+    assert built["sk-1"].calls == 1 and built["sk-2"].calls == 1
+
+
 # -- router wiring -------------------------------------------------------------------
 
 class _Secrets:
@@ -310,6 +342,56 @@ def test_router_invalidates_failover_wrapper(monkeypatch):
     assert isinstance(client, FC)
     router.invalidate("openai")
     assert router._client_for("gpt-x") is not client
+
+
+def test_key_only_channel_inherits_profile_base_url(monkeypatch):
+    """Real-run bug (2026-12-11): a backup channel with only a key must inherit the
+    profile's base_url — blanking it sent a relay key to the vendor's default host."""
+    captured = []
+
+    def factory(name, profile, secrets):
+        captured.append(dict(profile))
+        return _StubClient([])
+
+    monkeypatch.setattr(
+        "coworker.providers.failover.build_provider_client", factory
+    )
+    client = FailoverClient(
+        "openai",
+        {
+            "api_key": "sk-1",
+            "base_url": "https://relay.example/v1",
+            "channels": [{"api_key": "sk-2"}],
+        },
+        secrets=None,
+    )
+    client._client(1)
+    assert captured[-1]["api_key"] == "sk-2"
+    assert captured[-1]["base_url"] == "https://relay.example/v1"  # inherited, not dropped
+
+
+def test_endpoint_only_channel_inherits_profile_key(monkeypatch):
+    captured = []
+
+    def factory(name, profile, secrets):
+        captured.append(dict(profile))
+        return _StubClient([])
+
+    monkeypatch.setattr(
+        "coworker.providers.failover.build_provider_client", factory
+    )
+    client = FailoverClient(
+        "openai",
+        {
+            "api_key": "sk-1",
+            "base_url": "https://a.example/v1",
+            "channels": [{"base_url": "https://b.example/v1"}],
+        },
+        secrets=None,
+    )
+    client._client(1)
+    assert captured[-1]["base_url"] == "https://b.example/v1"
+    assert captured[-1]["api_key"] == "sk-1"  # inherited
 
 
 # -- manager set_provider: channels persistence -------------------------------------
