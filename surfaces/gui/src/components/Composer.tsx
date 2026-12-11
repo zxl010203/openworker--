@@ -357,10 +357,11 @@ export function Composer(props: Props) {
   // Trailing drag ghost (2026-12-11): a light file chip that follows the cursor
   // while a drag hovers over the composer. A rAF lerp toward the last dragover
   // point gives it a lazy trailing feel; pointer-events-none means it can never
-  // eat the drop itself.
+  // eat the drop itself. Position updates go STRAIGHT to the DOM node — routing
+  // them through state would re-render the whole composer at frame rate.
   const dragTarget = useRef<{ x: number; y: number } | null>(null);
   const dragPos = useRef<{ x: number; y: number } | null>(null);
-  const [dragGhost, setDragGhost] = useState<{ x: number; y: number } | null>(null);
+  const ghostEl = useRef<HTMLDivElement | null>(null);
   const ghostRaf = useRef<number | null>(null);
 
   const startGhostLoop = () => {
@@ -371,7 +372,8 @@ export function Composer(props: Props) {
       if (t && c) {
         const next = { x: c.x + (t.x - c.x) * 0.3, y: c.y + (t.y - c.y) * 0.3 };
         dragPos.current = next;
-        setDragGhost(next);
+        if (ghostEl.current)
+          ghostEl.current.style.transform = `translate(${next.x + 14}px, ${next.y + 16}px)`;
       }
       ghostRaf.current = requestAnimationFrame(step);
     };
@@ -384,7 +386,6 @@ export function Composer(props: Props) {
     }
     dragTarget.current = null;
     dragPos.current = null;
-    setDragGhost(null);
   };
   useEffect(() => stopGhostLoop, []);
 
@@ -675,8 +676,10 @@ export function Composer(props: Props) {
       {/* Attachments preview — a strip ABOVE the input box (mock/Claude-style). */}
       {attachments.length > 0 && (
         <div className="max-w-3xl mx-auto mb-1.5 flex flex-wrap gap-2">
-          {attachments.map((a, i) => (
-            <AttachChip key={i} a={a} onRemove={() => setAttachments((all) => all.filter((_, j) => j !== i))} />
+          {attachments.map((a) => (
+            // Stable key (not the index): removing an earlier chip must not
+            // remount the rest, or every survivor replays its pop-in (flicker).
+            <AttachChip key={attKey(a)} a={a} onRemove={() => setAttachments((all) => all.filter((x) => attKey(x) !== attKey(a)))} />
           ))}
         </div>
       )}
@@ -743,11 +746,18 @@ export function Composer(props: Props) {
           </div>
         )}
         {/* Trailing ghost: rides the cursor with a slight lag; fixed-position so it
-            can follow past the composer's own box edge too. pointer-events-none. */}
-        {dragging && dragGhost && (
+            can follow past the composer's own box edge too. pointer-events-none.
+            The mount-time transform comes from the ref (dragover already ran before
+            this rendered); later frames are written imperatively by the rAF loop. */}
+        {dragging && (
           <div
+            ref={ghostEl}
             className="drag-ghost"
-            style={{ transform: `translate(${dragGhost.x + 14}px, ${dragGhost.y + 16}px)` }}
+            style={
+              dragPos.current
+                ? { transform: `translate(${dragPos.current.x + 14}px, ${dragPos.current.y + 16}px)` }
+                : undefined
+            }
             data-testid="composer-drag-ghost"
           >
             <div className="drag-ghost-chip">

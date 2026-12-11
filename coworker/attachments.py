@@ -12,6 +12,7 @@ text-only path), else the parts list.
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -189,7 +190,14 @@ def _xlsx_tables(data: bytes) -> list[tuple[str, list[list[str]]]]:
         out: list[tuple[str, list[list[str]], int]] = []
         for sheet in list(wb.iter(f"{NS}sheet"))[:MAX_TABLE_SHEETS]:
             target = rel_target.get(sheet.get(f"{RNS}id") or "", "")
-            path = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
+            # Targets are usually relative ("worksheets/sheet1.xml" → xl/…) but some
+            # producers ship them already prefixed ("xl/worksheets/…") — don't double it.
+            if target.startswith("/"):
+                path = target.lstrip("/")
+            elif f"xl/{target}" in z.namelist():
+                path = f"xl/{target}"
+            else:
+                path = target
             if path not in z.namelist():
                 continue
             rows: list[list[str]] = []
@@ -264,12 +272,15 @@ def expand_table_attachment(
             from datetime import datetime
 
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            # Two same-named workbooks in one message would land in the same second —
+            # a 4-hex discriminator keeps the second one from overwriting the first.
+            uniq = uuid.uuid4().hex[:4]
             safe = "".join(
                 c for c in Path(name).name if c not in '\\/:*?"<>|' and ord(c) >= 32
             ).strip(" .") or "table.xlsx"
             dest = Path(dest_dir)
             dest.mkdir(parents=True, exist_ok=True)
-            path = dest / f"{stamp}-{safe}"[:120]
+            path = dest / f"{stamp}-{uniq}-{safe}"[:120]
             path.write_bytes(data)
             saved_rel = str(path)
         except Exception:

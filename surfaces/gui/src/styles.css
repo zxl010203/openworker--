@@ -2442,6 +2442,14 @@ html[data-platform="linux"] ::-webkit-scrollbar-thumb:hover { background-color: 
   0%, 100% { opacity: .55; }
   50%      { opacity: 1; }
 }
+/* ghost chip entrance: the -6° tilt is baked into EVERY keyframe — a plain
+   scale pop would end with transform: scale(1) and wipe the tilt out
+   (fill-mode: both keeps the last keyframe applied forever). */
+@keyframes ocw-ghost-in {
+  0%  { opacity: 0; transform: rotate(-6deg) scale(.9); }
+  60% { opacity: 1; transform: rotate(-6deg) scale(1.04); }
+  100% { opacity: 1; transform: rotate(-6deg) scale(1); }
+}
 
 /* opt-in entrance utilities */
 .anim-rise { animation: ocw-fade-up .18s ease-out both; }
@@ -2479,7 +2487,7 @@ html[data-platform="linux"] ::-webkit-scrollbar-thumb:hover { background-color: 
   box-shadow: 0 8px 22px -8px var(--accent), 0 2px 8px rgba(0, 0, 0, 0.18);
   display: grid; place-items: center;
   transform: rotate(-6deg);
-  animation: ocw-pop-in .16s ease-out both;
+  animation: ocw-ghost-in .16s ease-out both;
 }
 
 /* attachment chips: pop in, lift on hover; the X grows and warns before it bites */

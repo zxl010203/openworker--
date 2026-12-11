@@ -122,6 +122,19 @@ def test_build_user_content_saves_original_into_workspace(tmp_path):
     assert any(TABLE_LISTING_PREFIX + "sales.xlsx]" in t for t in texts)
     saved = list(tmp_path.rglob("*.xlsx"))
     assert len(saved) == 1 and saved[0].stat().st_size > 0
+    note = next(t for t in texts if TABLE_LISTING_PREFIX in t)
+    # The workspace pointer names the SAVED path so the agent can open it verbatim.
+    assert saved[0].name in note
+
+
+def test_same_second_same_name_no_overwrite(tmp_path):
+    """Two same-named workbooks in one message land in the same clock second —
+    the discriminator must keep the second from clobbering the first (P2 sweep)."""
+    for _ in range(2):
+        expand_table_attachment("same.xlsx", _url(make_xlsx()), dest_dir=tmp_path)
+    saved = list(tmp_path.rglob("*.xlsx"))
+    assert len(saved) == 2
+    assert len({p.name for p in saved}) == 2
 
 
 # -- rejections are visible notes ---------------------------------------------------
