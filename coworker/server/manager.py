@@ -4065,6 +4065,19 @@ class SessionManager:
                     d.name
                 ),
             }
+            # Failover channels (P0 2026-12-11): the GUI's channel editor needs to
+            # render existing backup channels — endpoint + masked key tail only,
+            # never the key itself (same hygiene as `values` above).
+            _extra = profile.get("channels")
+            if isinstance(_extra, list) and _extra:
+                row["channels"] = [
+                    {
+                        "base_url": str(ch.get("base_url") or ""),
+                        "key_tail": str(ch.get("api_key") or "")[-4:],
+                    }
+                    for ch in _extra
+                    if isinstance(ch, dict)
+                ]
             if d.kind == "local":
                 # A keyless server is "connected" when it answers (cached probes), not
                 # when a form was saved; the page groups connected providers first.
@@ -4248,6 +4261,44 @@ class SessionManager:
         missing = [f.label for f in d.fields if f.required and not profile.get(f.key)]
         if missing:
             return {"ok": False, "error": "missing: " + ", ".join(missing)}
+        # Failover channels (P0 2026-12-11): an ordered list of extra
+        # {base_url, api_key} entries beyond the legacy channel-1 fields. Blank
+        # rows are dropped; an empty/absent list clears the key (no phantom
+        # channels survive a form save that removed them).
+        if "channels" in fields:
+            raw_channels = fields.get("channels")
+            cleaned: list[dict[str, str]] = []
+            existing = profile.get("channels")
+            existing = existing if isinstance(existing, list) else []
+            if isinstance(raw_channels, list):
+                for entry in raw_channels:
+                    if not isinstance(entry, dict):
+                        continue
+                    ch = {
+                        "base_url": str(entry.get("base_url") or "").strip(),
+                        "api_key": str(entry.get("api_key") or "").strip(),
+                    }
+                    if not (ch["base_url"] or ch["api_key"]):
+                        continue
+                    # The GET endpoint never returns keys (only masked tails), so a
+                    # round-tripped editor sends blank keys. Inherit the stored key
+                    # when the endpoint is unchanged — otherwise every save would
+                    # silently strip the stored credential.
+                    if not ch["api_key"] and ch["base_url"]:
+                        for prev in existing:
+                            if (
+                                isinstance(prev, dict)
+                                and str(prev.get("base_url") or "").strip() == ch["base_url"]
+                                and prev.get("api_key")
+                            ):
+                                ch["api_key"] = str(prev["api_key"])
+                                break
+                    if ch["api_key"] or ch["base_url"]:
+                        cleaned.append(ch)
+            if cleaned:
+                profile["channels"] = cleaned
+            else:
+                profile.pop("channels", None)
         # A (re)pasted key stamps its save date — Settings shows "key added <date>" so stale
         # keys are visible. Endpoint-only saves keep the original stamp.
         if isinstance(fields.get("api_key"), str) and fields["api_key"].strip():

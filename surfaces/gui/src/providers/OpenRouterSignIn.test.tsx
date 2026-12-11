@@ -78,6 +78,12 @@ it("is the account card's whole form: sign-in, no key field", async () => {
     statusFor: () => null,
     saveField: async () => {},
     fieldSaved: null,
+    channelRows: [],
+    channelsTouched: false,
+    addChannelRow: vi.fn(),
+    removeChannelRow: vi.fn(),
+    setChannelRow: vi.fn(),
+    saveChannels: async () => true,
   };
   render(<ProviderForm ps={ps} tp="shared" />);
   expect(screen.getByTestId("shared-openrouter-signin")).toBeTruthy();

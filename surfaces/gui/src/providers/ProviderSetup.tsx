@@ -30,6 +30,13 @@ const LOCAL_HELP: Record<string, { desc: string; link: string; url: string }> = 
   vllm: { desc: "provider.vllm_desc", link: "provider.install_vllm", url: "https://docs.vllm.ai/en/latest/getting_started/installation/" },
 };
 
+/** One editable failover backup-channel row (P0 2026-12-11). A blank api_key
+ * means "keep the stored credential" — the GET endpoint only returns masked tails. */
+export interface ChannelRow {
+  base_url: string;
+  api_key: string;
+}
+
 export const KEY_HELP: Record<string, { url: string; label: string; labelKey?: string }> = {
   anthropic: { url: "https://console.anthropic.com/settings/keys", label: "console.anthropic.com" },
   openai: { url: "https://platform.openai.com/api-keys", label: "platform.openai.com" },
@@ -108,11 +115,23 @@ export interface ProviderSetupState {
   // owner-hit 2026-07-23: the budget silently never saved).
   saveField: (key: string) => Promise<void>;
   fieldSaved: string | null; // field key flashing "✓ Saved"
+  // Failover backup channels (P0 2026-12-11): editable rows for the selected
+  // provider + explicit save; blank key rows inherit the stored credential.
+  channelRows: ChannelRow[];
+  channelsTouched: boolean;
+  addChannelRow: () => void;
+  removeChannelRow: (i: number) => void;
+  setChannelRow: (i: number, key: "base_url" | "api_key", value: string) => void;
+  saveChannels: () => Promise<boolean>;
 }
 
 export function useProviderSetup(opts?: { onSaved?: () => void }): ProviderSetupState {
   const { t } = useTranslation();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  // Failover backup channels (P0 2026-12-11) for the selected provider. `api_key`
+  // stays blank until the user types one; blank = keep the stored credential.
+  const [channelRows, setChannelRows] = useState<ChannelRow[]>([]);
+  const [channelsTouched, setChannelsTouched] = useState(false);
   // null = the gallery; a provider name = that provider's key form.
   const [sel, setSel] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -143,6 +162,11 @@ export function useProviderSetup(opts?: { onSaved?: () => void }): ProviderSetup
   const info = providers.find((p) => p.name === sel);
   const credentialed = !!info?.configured && !!info?.needs_key;
 
+  const cleanChannels = (rows: ChannelRow[]) =>
+    rows
+      .map((r) => ({ base_url: r.base_url.trim(), api_key: r.api_key.trim() }))
+      .filter((r) => r.base_url || r.api_key);
+
   const openProvider = (name: string) => {
     const p = providers.find((x) => x.name === name);
     if (sel) setDrafts((d) => ({ ...d, [sel]: fields }));
@@ -154,6 +178,11 @@ export function useProviderSetup(opts?: { onSaved?: () => void }): ProviderSetup
     setDirty(!!draft && Object.values(draft).some(Boolean));
     setVerify({ state: "idle" });
     setShowEndpoint(false);
+    // Failover backup channels (P0 2026-12-11): editable rows start key-blank —
+    // a blank key means "keep the stored credential" (the GET endpoint never
+    // returns keys, only masked tails).
+    setChannelRows((p?.channels || []).map((c) => ({ base_url: c.base_url || "", api_key: "" })));
+    setChannelsTouched(false);
   };
 
   const backToGallery = () => {
@@ -176,7 +205,13 @@ export function useProviderSetup(opts?: { onSaved?: () => void }): ProviderSetup
       setVerify({ state: "error", msg: res.error || t("provider.err_couldnt_verify") });
       return false;
     }
-    if (dirty || !info?.configured) await setProvider(sel, fields).catch(() => {});
+    if (dirty || !info?.configured || channelsTouched)
+      await setProvider(sel, {
+        ...fields,
+        // Only when the editor was engaged — an untouched list must never send
+        // an empty `channels`, which the backend reads as "clear them all".
+        ...(channelsTouched ? { channels: cleanChannels(channelRows) } : {}),
+      }).catch(() => {});
     if (!info?.needs_key) setKeylessOk((s) => new Set(s).add(sel));
     setVerify({ state: "ok" });
     setDirty(false);
@@ -215,10 +250,27 @@ export function useProviderSetup(opts?: { onSaved?: () => void }): ProviderSetup
     fieldSavedTimer.current = window.setTimeout(() => setFieldSaved(null), 1400);
   };
 
+  // Explicit save for the failover channel editor (P0 2026-12-11): rows persist
+  // as `channels` on the profile; blank keys inherit the stored credential
+  // backend-side (the GET endpoint only ever returns masked key tails).
+  const saveChannels = async (): Promise<boolean> => {
+    if (!sel) return false;
+    const res = await setProvider(sel, { channels: cleanChannels(channelRows) }).catch(
+      () => ({ ok: false }),
+    );
+    if (res.ok) {
+      setChannelsTouched(false);
+      await refreshProviders();
+      opts?.onSaved?.();
+    }
+    return !!res.ok;
+  };
+
   // Settings-only: forget the stored key; the card reverts to "Not set up".
   const removeKey = async () => {
     if (!sel) return;
     await removeProvider(sel).catch(() => {});
+    setChannelRows([]);
     setDrafts((d) => ({ ...d, [sel]: {} }));
     setKeylessOk((s) => {
       const next = new Set(s);
@@ -295,6 +347,22 @@ export function useProviderSetup(opts?: { onSaved?: () => void }): ProviderSetup
     removeKey,
     saveField,
     fieldSaved,
+    // Failover backup channels (P0 2026-12-11): editor rows + explicit save.
+    channelRows,
+    channelsTouched,
+    addChannelRow: () => {
+      setChannelRows((rows) => [...rows, { base_url: "", api_key: "" }]);
+      setChannelsTouched(true);
+    },
+    removeChannelRow: (i: number) => {
+      setChannelRows((rows) => rows.filter((_, idx) => idx !== i));
+      setChannelsTouched(true);
+    },
+    setChannelRow: (i: number, key: "base_url" | "api_key", value: string) => {
+      setChannelRows((rows) => rows.map((r, idx) => (idx === i ? { ...r, [key]: value } : r)));
+      setChannelsTouched(true);
+    },
+    saveChannels,
     cancelBackTimer: () => {
       if (backTimer.current) window.clearTimeout(backTimer.current);
     },
@@ -687,6 +755,65 @@ export function ProviderForm({
           </div>
         );
       })()}
+
+      {/* Failover backup channels (P0 2026-12-11): keyed providers only. When the
+          primary channel 402s/429s, the same model transparently retries on these
+          in order. Blank key = keep the stored credential for that endpoint. */}
+      {info?.needs_key && info.auth !== "oauth" && (
+        <div className="mt-4" data-testid={`${tp}-channels`}>
+          <label className={label}>{t("provider.channels_title")}</label>
+          {ps.channelRows.map((row, i) => {
+            const stored = info.channels?.[i];
+            return (
+              <div key={i} className="flex gap-2 mb-2" data-testid={`${tp}-channel-row-${i}`}>
+                <input
+                  className={input + " border-line flex-1 min-w-0"}
+                  type="text"
+                  placeholder="https://…/v1"
+                  value={row.base_url}
+                  onChange={(e) => ps.setChannelRow(i, "base_url", e.target.value)}
+                  data-testid={`${tp}-channel-url-${i}`}
+                />
+                <input
+                  className={input + " border-line flex-1 min-w-0"}
+                  type="password"
+                  placeholder={stored?.key_tail ? `••••${stored.key_tail}` : t("provider.channels_key_ph")}
+                  value={row.api_key}
+                  onChange={(e) => ps.setChannelRow(i, "api_key", e.target.value)}
+                  data-testid={`${tp}-channel-key-${i}`}
+                />
+                <button
+                  className="px-2.5 rounded-lg border border-line text-ui text-muted hover:text-ink hover:border-lineStrong shrink-0"
+                  onClick={() => ps.removeChannelRow(i)}
+                  aria-label={t("provider.channels_remove")}
+                  data-testid={`${tp}-channel-remove-${i}`}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+          <div className="flex items-center gap-3">
+            <button
+              className="self-start text-ui text-muted hover:text-ink"
+              onClick={ps.addChannelRow}
+              data-testid={`${tp}-channel-add`}
+            >
+              + {t("provider.channels_add")}
+            </button>
+            {ps.channelsTouched && (
+              <button
+                className="px-3 py-1.5 rounded-lg border border-line text-ui font-medium text-ink hover:border-lineStrong"
+                onClick={() => void ps.saveChannels()}
+                data-testid={`${tp}-channels-save`}
+              >
+                {t("provider.channels_save")}
+              </button>
+            )}
+          </div>
+          <p className="text-meta text-faint mt-1">{t("provider.channels_hint")}</p>
+        </div>
+      )}
 
       {/* Error line: fixed height so failures never reflow the form. */}
       <div className="mt-3 min-h-[19px] text-ui">

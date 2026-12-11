@@ -2419,6 +2419,9 @@ export interface ProviderInfo {
   blurb?: string; // one-line note under the title ("Uses X's OpenAI-compatible API…")
   key_set_at?: string | null; // ISO date the key was last (re)saved — absent for env-only config
   last_used_at?: number | null; // epoch secs the provider last served a completion
+  // Failover backup channels (P0 2026-12-11): endpoint + masked key tail only —
+  // the key itself never leaves the SecretStore.
+  channels?: { base_url: string; key_tail: string }[] | null;
   // OAuth providers (auth === "oauth"): browser sign-in instead of a key form.
   auth?: string | null;
   // How Models & Keys groups it: a server on the user's own hardware, a plan signed
@@ -2655,7 +2658,8 @@ export async function getProviders(): Promise<ProviderInfo[]> {
 
 export async function setProvider(
   name: string,
-  fields: Record<string, string>,
+  // Plain string fields plus the optional failover `channels` list (P0 2026-12-11).
+  fields: Record<string, string | { base_url?: string; api_key?: string }[]>,
 ): Promise<{ ok: boolean; error?: string; provider?: string; recommended_model?: string | null }> {
   const res = await fetch(`${httpBase()}/v1/providers`, {
     method: "POST",

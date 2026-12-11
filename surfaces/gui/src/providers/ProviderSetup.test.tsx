@@ -64,6 +64,12 @@ function makePs(fields: Record<string, string>, setFieldValue = vi.fn()): Provid
     statusFor: () => null,
     saveField: async () => {},
     fieldSaved: null,
+    channelRows: [],
+    channelsTouched: false,
+    addChannelRow: () => {},
+    removeChannelRow: () => {},
+    setChannelRow: () => {},
+    saveChannels: async () => true,
   };
 }
 

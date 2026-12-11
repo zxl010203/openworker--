@@ -63,7 +63,18 @@ class ProviderRouter(ProviderClient):
                 profile = {}
                 if self._secrets is not None:
                     profile = self._secrets.get(f"provider:{name}") or {}
-                client = build_provider_client(name, profile, self._secrets)
+                # Multi-channel profiles (P0 2026-12-11) get a failover wrapper:
+                # 402/429/401-class failures retry transparently on the next
+                # channel; everything else behaves exactly as before.
+                from .failover import FailoverClient, channels_from_profile
+
+                channels = channels_from_profile(profile)
+                if len(channels) > 1:
+                    client = FailoverClient(
+                        name, profile, self._secrets, channels=channels
+                    )
+                else:
+                    client = build_provider_client(name, profile, self._secrets)
                 self._clients[name] = client
             return client
 
